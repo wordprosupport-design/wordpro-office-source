@@ -1,0 +1,4 @@
+Commit : 0d77abfaa2d99208634cd1d18fac2ebe9a45a999
+Tanggal: 2026-12-20 16:02:14 +0800
+Pesan  : refactor(print): remove embedded ESC/P-R and delegate to WordPro Print Center
+Upstream: https://github.com/CollaboraOnline/online

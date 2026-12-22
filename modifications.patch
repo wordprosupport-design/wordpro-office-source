@@ -1,0 +1,2419 @@
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+index 62a692b62e5f..644cb0c8f96a 100644
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -24,6 +24,12 @@ android {
+         minSdk 26
+         targetSdk 37
+ 
++        if (gradle.startParameter.taskNames.any { it.toLowerCase().contains("bundle") || it.toLowerCase().contains("universal") }) {
++            ndk {
++                abiFilters.addAll(coAbiSplit)
++            }
++        }
++
+         resValue "string", "app_name", "${coAppName}"
+         resValue "string", "vendor", "${coVendor}"
+         resValue "string", "info_url", "${coInfoURL}"
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index 5135568f2425..9bdea1da2730 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -12,8 +12,7 @@
+         android:name="android.hardware.camera"
+         android:required="false" />
+ 
+-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
++    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+     <uses-permission android:name="android.permission.INTERNET" />
+ 
+     <application
+diff --git a/android/app/src/main/java/org/libreoffice/androidapp/AboutDialogFragment.java b/android/app/src/main/java/org/libreoffice/androidapp/AboutDialogFragment.java
+index 0932f646bfcc..91e26ede1cf6 100644
+--- a/android/app/src/main/java/org/libreoffice/androidapp/AboutDialogFragment.java
++++ b/android/app/src/main/java/org/libreoffice/androidapp/AboutDialogFragment.java
+@@ -23,49 +23,46 @@ import android.widget.TextView;
+ import androidx.annotation.NonNull;
+ import androidx.fragment.app.DialogFragment;
+ 
+-import org.libreoffice.androidlib.LOActivity;
+-
+ public class AboutDialogFragment extends DialogFragment {
+ 
+-    private static final String DEFAULT_DOC_PATH = "/assets/example.odt";
+-
+-
+     @NonNull
+     @Override
+     public Dialog onCreateDialog(Bundle savedInstanceState) {
+ 
+-        @SuppressLint("InflateParams") //suppressed because the view will be placed in a dialog
+-        View messageView = getActivity().getLayoutInflater().inflate(R.layout.about, null, false);
++        @SuppressLint("InflateParams") // suppressed because the view will be placed in a dialog
++        View messageView = requireActivity().getLayoutInflater().inflate(R.layout.about, null, false);
+ 
+         // When linking text, force to always use default color. This works
+         // around a pressed color state bug.
+         TextView textView = messageView.findViewById(R.id.about_credits);
+-        int defaultColor = textView.getTextColors().getDefaultColor();
+-        textView.setTextColor(defaultColor);
+-        textView.setText(getResources().getString(R.string.info_url));
++        String infoUrl = getResources().getString(R.string.info_url).trim();
++        if (infoUrl.isEmpty()) {
++            textView.setVisibility(View.GONE);
++        } else {
++            int defaultColor = textView.getTextColors().getDefaultColor();
++            textView.setTextColor(defaultColor);
++            textView.setText(infoUrl);
++        }
+ 
+         // Take care of placeholders in the version text view.
+         TextView versionView = messageView.findViewById(R.id.about_version);
+-        try
+-        {
+-            String versionName = getActivity().getPackageManager()
+-                    .getPackageInfo(getActivity().getPackageName(), 0).versionName;
++        try {
++            String versionName = requireActivity().getPackageManager()
++                    .getPackageInfo(requireActivity().getPackageName(), 0).versionName;
+             String versionHash = getString(R.string.version_hash);
+ 
+-            if (!versionHash.isEmpty() && !versionName.isEmpty())
+-            {
++            if (versionHash != null && !versionHash.isEmpty()
++                    && versionName != null && !versionName.isEmpty()) {
+                 String version = String.format(versionView.getText().toString().replace("\n", "<br/>"),
+-                        versionName, "<a href=\"https://github.com/CollaboraOnline/online/commits/" + versionHash + "\">" + versionHash + "</a>");
++                        versionName, versionHash);
+                 @SuppressWarnings("deprecation") // since 24 with additional option parameter
+                 Spanned versionString = Html.fromHtml(version);
+                 versionView.setText(versionString);
+                 versionView.setMovementMethod(LinkMovementMethod.getInstance());
+-            }
+-            else
++            } else {
+                 throw new PackageManager.NameNotFoundException();
+-        }
+-        catch (PackageManager.NameNotFoundException e)
+-        {
++            }
++        } catch (PackageManager.NameNotFoundException e) {
+             versionView.setText("");
+         }
+ 
+@@ -80,43 +77,51 @@ public class AboutDialogFragment extends DialogFragment {
+         vendor = vendor.replace("$VENDOR", getResources().getString(R.string.vendor));
+         vendorView.setText(vendor);
+ 
+-        AlertDialog.Builder builder = new AlertDialog.Builder(getActivity());
++        AlertDialog.Builder builder = new AlertDialog.Builder(requireActivity());
+         int brandIcon = this.getResources().getIdentifier("ic_launcher_brand", "drawable",
+-                this.getActivity().getPackageName());
+-        builder .setIcon(BuildConfig.APP_HAS_BRANDING && brandIcon != 0 ? brandIcon: R.drawable.ic_launcher_foreground)
++                requireActivity().getPackageName());
++        builder.setIcon(BuildConfig.APP_HAS_BRANDING && brandIcon != 0 ? brandIcon : R.drawable.ic_launcher_foreground)
+                 .setTitle(R.string.app_name)
+                 .setView(messageView)
+-                .setNegativeButton(R.string.about_license, new DialogInterface.OnClickListener() {
++                .setNeutralButton(R.string.about_eula, new DialogInterface.OnClickListener() {
+                     @Override
+                     public void onClick(DialogInterface dialog, int id) {
+-                        Intent intent = new Intent(getContext(), ShowHTMLActivity.class);
+-                        intent.putExtra("path", "license.html");
+-                        startActivity(intent);
+-                        dialog.dismiss();                    }
++                        if (getContext() != null) {
++                            Intent intent = new Intent(getContext(), ShowHTMLActivity.class);
++                            intent.putExtra("path", "eula.html");
++                            intent.putExtra("title", getString(R.string.pref_eula_title));
++                            startActivity(intent);
++                        }
++                        dialog.dismiss();
++                    }
+                 })
+-                .setPositiveButton(R.string.about_notice, new DialogInterface.OnClickListener() {
++                .setNegativeButton(R.string.about_license, new DialogInterface.OnClickListener() {
+                     @Override
+                     public void onClick(DialogInterface dialog, int id) {
+-                        Intent intent = new Intent(getContext(), ShowHTMLActivity.class);
+-                        intent.putExtra("path", "notice.txt");
+-                        startActivity(intent);
++                        if (getContext() != null) {
++                            Intent intent = new Intent(getContext(), ShowHTMLActivity.class);
++                            intent.putExtra("path", "license.html");
++                            intent.putExtra("title", getString(R.string.pref_license_title));
++                            startActivity(intent);
++                        }
+                         dialog.dismiss();
+                     }
+                 })
+-                /* FIXME Fix lauching the example document, this currently crashes.
+-                .setNeutralButton(R.string.about_moreinfo, new DialogInterface.OnClickListener() {
++                .setPositiveButton(R.string.about_notice, new DialogInterface.OnClickListener() {
+                     @Override
+                     public void onClick(DialogInterface dialog, int id) {
+-                        Intent intent = new Intent(getContext(), LOActivity.class);
+-                        intent.putExtra("URI", "file:///android_asset/example.odt");
+-                        startActivity(intent);
++                        if (getContext() != null) {
++                            Intent intent = new Intent(getContext(), ShowHTMLActivity.class);
++                            intent.putExtra("path", "notice.txt");
++                            intent.putExtra("title", getString(R.string.pref_notice_title));
++                            startActivity(intent);
++                        }
+                         dialog.dismiss();
+                     }
+-                })*/;
++                });
+ 
+         return builder.create();
+     }
+-
+ }
+ 
+ /* vim:set shiftwidth=4 softtabstop=4 expandtab: */
+diff --git a/android/app/src/main/java/org/libreoffice/androidapp/SettingsActivity.java b/android/app/src/main/java/org/libreoffice/androidapp/SettingsActivity.java
+index 86b1fce9a371..f797abc116b7 100644
+--- a/android/app/src/main/java/org/libreoffice/androidapp/SettingsActivity.java
++++ b/android/app/src/main/java/org/libreoffice/androidapp/SettingsActivity.java
+@@ -8,6 +8,7 @@
+ package org.libreoffice.androidapp;
+ 
+ import android.content.SharedPreferences;
++import android.content.Intent;
+ import android.content.res.Configuration;
+ import android.graphics.Insets;
+ import android.os.Build;
+@@ -18,6 +19,7 @@ import android.widget.RadioGroup;
+ import androidx.appcompat.app.AlertDialog;
+ import androidx.appcompat.app.AppCompatActivity;
+ import androidx.appcompat.app.AppCompatDelegate;
++import androidx.core.os.LocaleListCompat;
+ import androidx.core.view.WindowCompat;
+ import androidx.preference.Preference;
+ import androidx.preference.PreferenceFragmentCompat;
+@@ -119,6 +121,89 @@ public class SettingsActivity extends AppCompatActivity {
+                     return false;
+                 }
+             });
++
++            Preference languagePreference = findPreference("LANGUAGE_SELECTION");
++            if (languagePreference != null) {
++                String currentTags = AppCompatDelegate.getApplicationLocales().toLanguageTags();
++                int currentIndex = 0;
++                if (currentTags.startsWith("id") || currentTags.startsWith("in")) {
++                    currentIndex = 1;
++                    languagePreference.setSummary(R.string.language_indonesian);
++                } else if (currentTags.startsWith("en")) {
++                    currentIndex = 2;
++                    languagePreference.setSummary(R.string.language_english);
++                } else {
++                    languagePreference.setSummary(R.string.language_system_default);
++                }
++
++                final int selectedIndex = currentIndex;
++                languagePreference.setOnPreferenceClickListener(preference -> {
++                    CharSequence[] items = new CharSequence[] {
++                        getString(R.string.language_system_default),
++                        getString(R.string.language_indonesian),
++                        getString(R.string.language_english)
++                    };
++                    new AlertDialog.Builder(getActivity())
++                        .setTitle(R.string.choose_language)
++                        .setSingleChoiceItems(items, selectedIndex, (dialog, which) -> {
++                            LocaleListCompat locales;
++                            if (which == 1) {
++                                locales = LocaleListCompat.forLanguageTags("id");
++                            } else if (which == 2) {
++                                locales = LocaleListCompat.forLanguageTags("en");
++                            } else {
++                                locales = LocaleListCompat.getEmptyLocaleList();
++                            }
++                            dialog.dismiss();
++                            AppCompatDelegate.setApplicationLocales(locales);
++                        })
++                        .setNegativeButton(R.string.cancel_label, null)
++                        .show();
++                    return true;
++                });
++            }
++
++            Preference aboutPreference = findPreference("ABOUT_APP");
++            if (aboutPreference != null) {
++                aboutPreference.setOnPreferenceClickListener(preference -> {
++                    AboutDialogFragment aboutDialogFragment = new AboutDialogFragment();
++                    aboutDialogFragment.show(requireActivity().getSupportFragmentManager(), "AboutDialogFragment");
++                    return true;
++                });
++            }
++
++            Preference eulaPreference = findPreference("OPEN_EULA");
++            if (eulaPreference != null) {
++                eulaPreference.setOnPreferenceClickListener(preference -> {
++                    Intent intent = new Intent(requireContext(), ShowHTMLActivity.class);
++                    intent.putExtra("path", "eula.html");
++                    intent.putExtra("title", getString(R.string.pref_eula_title));
++                    startActivity(intent);
++                    return true;
++                });
++            }
++
++            Preference licensePreference = findPreference("OPEN_LICENSE");
++            if (licensePreference != null) {
++                licensePreference.setOnPreferenceClickListener(preference -> {
++                    Intent intent = new Intent(requireContext(), ShowHTMLActivity.class);
++                    intent.putExtra("path", "license.html");
++                    intent.putExtra("title", getString(R.string.pref_license_title));
++                    startActivity(intent);
++                    return true;
++                });
++            }
++
++            Preference noticePreference = findPreference("OPEN_NOTICE");
++            if (noticePreference != null) {
++                noticePreference.setOnPreferenceClickListener(preference -> {
++                    Intent intent = new Intent(requireContext(), ShowHTMLActivity.class);
++                    intent.putExtra("path", "notice.txt");
++                    intent.putExtra("title", getString(R.string.pref_notice_title));
++                    startActivity(intent);
++                    return true;
++                });
++            }
+         }
+ 
+         @Override
+diff --git a/android/app/src/main/java/org/libreoffice/androidapp/ShowHTMLActivity.java b/android/app/src/main/java/org/libreoffice/androidapp/ShowHTMLActivity.java
+index 88918f1cc09f..8ea78843deaa 100644
+--- a/android/app/src/main/java/org/libreoffice/androidapp/ShowHTMLActivity.java
++++ b/android/app/src/main/java/org/libreoffice/androidapp/ShowHTMLActivity.java
+@@ -7,29 +7,22 @@
+ 
+ package org.libreoffice.androidapp;
+ 
++import android.content.ActivityNotFoundException;
+ import android.content.Intent;
+-import android.content.pm.ApplicationInfo;
+-import android.content.res.AssetManager;
+-import android.os.Build;
++import android.net.Uri;
+ import android.os.Bundle;
+-
+-import com.google.android.material.floatingactionbutton.FloatingActionButton;
+-import com.google.android.material.snackbar.Snackbar;
+-
+-import androidx.appcompat.app.AppCompatActivity;
+-import androidx.appcompat.widget.Toolbar;
+-
+-import android.util.Log;
+ import android.view.View;
++import android.webkit.WebResourceRequest;
+ import android.webkit.WebSettings;
+ import android.webkit.WebView;
+ import android.webkit.WebViewClient;
+ 
+-import org.libreoffice.androidapp.ui.LibreOfficeUIActivity;
++import androidx.appcompat.app.AppCompatActivity;
++import androidx.appcompat.widget.Toolbar;
+ 
+ /**
+- * This activity displays a html file from assets.
+- * Used to display license and notice from the about popup.
++ * This activity displays an HTML or text file from assets.
++ * Used to display EULA, license, and notice from About or Settings.
+  */
+ public class ShowHTMLActivity extends AppCompatActivity {
+ 
+@@ -38,23 +31,54 @@ public class ShowHTMLActivity extends AppCompatActivity {
+         super.onCreate(savedInstanceState);
+         setContentView(R.layout.activity_show_html);
+ 
++        String path = getIntent().getStringExtra("path");
++        if (path == null || path.trim().isEmpty()) {
++            finish();
++            return;
++        }
++
++        String customTitle = getIntent().getStringExtra("title");
++
+         WebView mWebView = findViewById(R.id.browser);
+-        mWebView.setWebViewClient(new WebViewClient());
+-        mWebView.loadUrl("file:///android_asset/" + getIntent().getStringExtra("path"));
++        WebSettings webSettings = mWebView.getSettings();
++        webSettings.setBuiltInZoomControls(true);
++        webSettings.setDisplayZoomControls(false);
+ 
+-        Toolbar toolbar = (Toolbar)findViewById(R.id.toolbar);
++        mWebView.setWebViewClient(new WebViewClient() {
++            @Override
++            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
++                Uri uri = request.getUrl();
++                String scheme = uri != null ? uri.getScheme() : null;
++                if ("mailto".equalsIgnoreCase(scheme)
++                        || "http".equalsIgnoreCase(scheme)
++                        || "https".equalsIgnoreCase(scheme)) {
++                    try {
++                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
++                    } catch (ActivityNotFoundException ignored) {
++                    }
++                    return true;
++                }
++                return false;
++            }
++        });
++        mWebView.loadUrl("file:///android_asset/" + path);
++
++        Toolbar toolbar = findViewById(R.id.toolbar);
+         setSupportActionBar(toolbar);
+-        getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+-        getSupportActionBar().setDisplayShowHomeEnabled(true);
++        if (getSupportActionBar() != null) {
++            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
++            getSupportActionBar().setDisplayShowHomeEnabled(true);
++            if (customTitle != null && !customTitle.trim().isEmpty()) {
++                getSupportActionBar().setTitle(customTitle);
++            }
++        }
+         toolbar.setNavigationOnClickListener(new View.OnClickListener() {
+             @Override
+             public void onClick(View v) {
+-                Intent intent = new Intent(getBaseContext(), LibreOfficeUIActivity.class);
+-                startActivity(intent);
++                finish();
+             }
+         });
+     }
+-
+ }
+ 
+ /* vim:set shiftwidth=4 softtabstop=4 expandtab: */
+diff --git a/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java b/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java
+index e23929a7840e..8e80a5fc6716 100644
+--- a/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java
++++ b/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java
+@@ -279,6 +279,13 @@ public class LibreOfficeUIActivity extends AppCompatActivity implements Settings
+                     startActivity(new Intent(getApplicationContext(), SettingsActivity.class));
+                     return true;
+                 }
++
++                if (i == R.id.action_about) {
++                    drawerLayout.closeDrawer(navigationDrawer);
++                    AboutDialogFragment aboutDialogFragment = new AboutDialogFragment();
++                    aboutDialogFragment.show(getSupportFragmentManager(), "AboutDialogFragment");
++                    return true;
++                }
+ return false;
+             }
+         });
+diff --git a/android/app/src/main/res/drawable/drawer_header.png b/android/app/src/main/res/drawable/drawer_header.png
+index ab98849291d9..3307371fe30c 100644
+Binary files a/android/app/src/main/res/drawable/drawer_header.png and b/android/app/src/main/res/drawable/drawer_header.png differ
+diff --git a/android/app/src/main/res/drawable/ic_launcher_foreground.xml b/android/app/src/main/res/drawable/ic_launcher_foreground.xml
+deleted file mode 100644
+index cd7069801098..000000000000
+--- a/android/app/src/main/res/drawable/ic_launcher_foreground.xml
++++ /dev/null
+@@ -1,11 +0,0 @@
+-<vector android:height="108dp" android:viewportHeight="10.31875"
+-    android:viewportWidth="10.31875" android:width="108dp" xmlns:android="http://schemas.android.com/apk/res/android">
+-    <path android:fillColor="#ffffff"
+-        android:pathData="m0.9784,7.6735c-0.0071,-1.6692 -0.0141,-3.3384 -0.0212,-5.0075 0.1002,-0.2105 0.2128,-0.0048 0.322,0.0855 0.8588,0.8094 1.7177,1.6188 2.5765,2.4282 -0.9199,0.867 -1.8398,1.7341 -2.7598,2.6011 -0.0392,-0.0358 -0.0784,-0.0715 -0.1176,-0.1073z" android:strokeWidth="0.23248632"/>
+-    <path android:fillAlpha="1" android:fillColor="#5C2983"
+-        android:pathData="m3.7333,5.0642c0.2133,0.1049 0.0175,0.2099 -0.0889,0.3148 -0.8495,0.8006 -1.6989,1.6012 -2.5484,2.4018 0.7574,0.7578 1.5149,1.5156 2.2723,2.2734 1.6283,-1.6283 3.2565,-3.2565 4.8848,-4.8848 -1.6348,-1.6353 -3.2696,-3.2706 -4.9045,-4.906 -0.7596,0.7624 -1.5296,1.5245 -2.2827,2.2871 0.8891,0.8379 1.7782,1.6758 2.6673,2.5137z" android:strokeWidth="0.23248632"/>
+-    <path android:fillColor="#c8c8c8"
+-        android:pathData="m0.9573,2.666c0.889,0.8379 1.7781,1.6758 2.6671,2.5137 -0.882,0.8313 -1.764,1.6625 -2.6459,2.4938 -0.0071,-1.6692 -0.0141,-3.3384 -0.0212,-5.0075z" android:strokeWidth="0.23248632"/>
+-    <path android:fillAlpha="1" android:fillColor="#2D0B47"
+-        android:pathData="m1.285,7.6029c0.9196,-0.1812 1.8393,-0.3624 2.7589,-0.5435 -0.2894,-0.4129 -0.5789,-0.8258 -0.8683,-1.2388 -0.6302,0.5941 -1.2604,1.1882 -1.8906,1.7823z" android:strokeWidth="0.23248632"/>
+-</vector>
+diff --git a/android/app/src/main/res/layout/about.xml b/android/app/src/main/res/layout/about.xml
+index 0b02204b159f..fa5d30f8d22b 100644
+--- a/android/app/src/main/res/layout/about.xml
++++ b/android/app/src/main/res/layout/about.xml
+@@ -37,6 +37,18 @@
+         android:textIsSelectable="true"
+         android:textSize="14sp" />
+ 
++    <TextView
++        android:id="@+id/about_contact"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:autoLink="email"
++        android:paddingTop="12dip"
++        android:paddingBottom="12dip"
++        android:text="@string/about_contact_info"
++        android:textAlignment="center"
++        android:textIsSelectable="true"
++        android:textSize="14sp" />
++
+     <TextView
+         android:id="@+id/about_version"
+         android:layout_width="match_parent"
+diff --git a/android/app/src/main/res/menu/navigation_menu.xml b/android/app/src/main/res/menu/navigation_menu.xml
+index 923099925ff6..8760db936b6c 100644
+--- a/android/app/src/main/res/menu/navigation_menu.xml
++++ b/android/app/src/main/res/menu/navigation_menu.xml
+@@ -52,4 +52,7 @@
+ 
+     <item android:id="@+id/action_settings"
+           android:title="@string/action_settings"/>
++
++    <item android:id="@+id/action_about"
++          android:title="@string/action_about"/>
+ </menu>
+diff --git a/android/app/src/main/res/values-id/strings.xml b/android/app/src/main/res/values-id/strings.xml
+index 5989e3b92837..ddfb263a5515 100644
+--- a/android/app/src/main/res/values-id/strings.xml
++++ b/android/app/src/main/res/values-id/strings.xml
+@@ -160,4 +160,15 @@
+     <string name="wp_ppt_desc">Presentasi dan slide</string>
+     <string name="wp_recent_subtitle">Ruang kerja Anda untuk produktivitas</string>
+     <string name="wp_open_document">Buka Dokumen dari Perangkat / Google Drive</string>
++
++    <string name="pref_category_about">Tentang &amp; Legal</string>
++    <string name="pref_about_summary">Pengembang, versi, kontak &amp; kredit</string>
++    <string name="pref_eula_title">Perjanjian Lisensi Pengguna Akhir (EULA)</string>
++    <string name="pref_eula_summary">Lihat EULA WordPro Office Suite (ID / EN)</string>
++    <string name="pref_license_title">Lisensi Sumber Terbuka</string>
++    <string name="pref_license_summary">Lisensi Collabora Office &amp; LibreOffice</string>
++    <string name="pref_notice_title">Pemberitahuan Pihak Ketiga</string>
++    <string name="pref_notice_summary">Apache License v2.0 &amp; pemberitahuan pihak ketiga</string>
++    <string name="about_eula">EULA</string>
++    <string name="about_contact_info">Pengembang: WordPro Technologies\nDukungan: wordpro.support@gmail.com\n\nBerbasis perangkat lunak sumber terbuka Collabora Office dan LibreOffice.</string>
+ </resources>
+diff --git a/android/app/src/main/res/values-in/strings.xml b/android/app/src/main/res/values-in/strings.xml
+index 5989e3b92837..ddfb263a5515 100644
+--- a/android/app/src/main/res/values-in/strings.xml
++++ b/android/app/src/main/res/values-in/strings.xml
+@@ -160,4 +160,15 @@
+     <string name="wp_ppt_desc">Presentasi dan slide</string>
+     <string name="wp_recent_subtitle">Ruang kerja Anda untuk produktivitas</string>
+     <string name="wp_open_document">Buka Dokumen dari Perangkat / Google Drive</string>
++
++    <string name="pref_category_about">Tentang &amp; Legal</string>
++    <string name="pref_about_summary">Pengembang, versi, kontak &amp; kredit</string>
++    <string name="pref_eula_title">Perjanjian Lisensi Pengguna Akhir (EULA)</string>
++    <string name="pref_eula_summary">Lihat EULA WordPro Office Suite (ID / EN)</string>
++    <string name="pref_license_title">Lisensi Sumber Terbuka</string>
++    <string name="pref_license_summary">Lisensi Collabora Office &amp; LibreOffice</string>
++    <string name="pref_notice_title">Pemberitahuan Pihak Ketiga</string>
++    <string name="pref_notice_summary">Apache License v2.0 &amp; pemberitahuan pihak ketiga</string>
++    <string name="about_eula">EULA</string>
++    <string name="about_contact_info">Pengembang: WordPro Technologies\nDukungan: wordpro.support@gmail.com\n\nBerbasis perangkat lunak sumber terbuka Collabora Office dan LibreOffice.</string>
+ </resources>
+diff --git a/android/app/src/main/res/values-tr/strings.xml b/android/app/src/main/res/values-tr/strings.xml
+index 5dc199574205..7d7d995f1708 100644
+--- a/android/app/src/main/res/values-tr/strings.xml
++++ b/android/app/src/main/res/values-tr/strings.xml
+@@ -2,7 +2,7 @@
+ <resources>
+     <string name="app_name_settings">Ayarları</string>
+     <string name="app_version">Versiyon: %1$s, Build ID: %2$s</string>
+-    <string name="app_description">$APP_NAME LibreOffice tabanlı bir belge görüntüleyicisidir.</string>
++    <string name="app_description">$APP_NAME WordPro Technologies tarafından geliştirilen bir ofis uygulamasıdır.</string>
+     <string name="app_vendor">Bu sürüm $VENDOR tarafından derlenmiştir.</string>
+     <string name="temp_file_saving_disabled">Kaynak uygulama tarafından salt okunur paylaşıldı. Değişiklik yapmak için \"Bir kopyasını düzenle\" seçeneğini kullanın.</string>
+     <string name="about_license">Lisansı Görüntüle</string>
+diff --git a/android/app/src/main/res/values/colors.xml b/android/app/src/main/res/values/colors.xml
+index caf5b119129f..93e2bee647b8 100644
+--- a/android/app/src/main/res/values/colors.xml
++++ b/android/app/src/main/res/values/colors.xml
+@@ -40,7 +40,7 @@
+ 
+     <color name="toolbar_background">#ffffff</color>
+ 
+-    <color name="drawer_header_background">#5C2983</color>
++    <color name="drawer_header_background">#064E2B</color>
+ 
+ </resources>
+ 
+diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
+index 34699de465bc..156f6f2a687e 100644
+--- a/android/app/src/main/res/values/strings.xml
++++ b/android/app/src/main/res/values/strings.xml
+@@ -158,4 +158,15 @@
+     <string name="language_indonesian">Bahasa Indonesia</string>
+     <string name="language_english">English</string>
+     <string name="wp_open_document">Open Document from Device / Google Drive</string>
++
++    <string name="pref_category_about">About &amp; Legal</string>
++    <string name="pref_about_summary">Developer, version, contact &amp; credits</string>
++    <string name="pref_eula_title">End User License Agreement (EULA)</string>
++    <string name="pref_eula_summary">View WordPro Office Suite EULA (ID / EN)</string>
++    <string name="pref_license_title">Open Source Licenses</string>
++    <string name="pref_license_summary">Collabora Office &amp; LibreOffice licenses</string>
++    <string name="pref_notice_title">Third-Party Notices</string>
++    <string name="pref_notice_summary">Apache License v2.0 &amp; third-party notices</string>
++    <string name="about_eula">EULA</string>
++    <string name="about_contact_info">Developer: WordPro Technologies\nSupport: wordpro.support@gmail.com\n\nBased on Collabora Office and LibreOffice open-source software.</string>
+ </resources>
+diff --git a/android/app/src/main/res/xml/libreoffice_preferences.xml b/android/app/src/main/res/xml/libreoffice_preferences.xml
+index 086918b1dda7..2f74ac1a9477 100644
+--- a/android/app/src/main/res/xml/libreoffice_preferences.xml
++++ b/android/app/src/main/res/xml/libreoffice_preferences.xml
+@@ -42,6 +42,12 @@
+             android:summary="@string/theme_system_default"
+             app:iconSpaceReserved="false"/>
+ 
++        <Preference
++            android:title="@string/choose_language"
++            android:key="LANGUAGE_SELECTION"
++            android:summary="@string/language_system_default"
++            app:iconSpaceReserved="false"/>
++
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+@@ -74,4 +80,35 @@
+ 
+     </PreferenceCategory>
+ 
++    <PreferenceCategory
++        android:title="@string/pref_category_about"
++        android:key="PREF_CATEGORY_ABOUT"
++        app:iconSpaceReserved="false" >
++
++        <Preference
++            android:key="ABOUT_APP"
++            android:title="@string/action_about"
++            android:summary="@string/pref_about_summary"
++            app:iconSpaceReserved="false" />
++
++        <Preference
++            android:key="OPEN_EULA"
++            android:title="@string/pref_eula_title"
++            android:summary="@string/pref_eula_summary"
++            app:iconSpaceReserved="false" />
++
++        <Preference
++            android:key="OPEN_LICENSE"
++            android:title="@string/pref_license_title"
++            android:summary="@string/pref_license_summary"
++            app:iconSpaceReserved="false" />
++
++        <Preference
++            android:key="OPEN_NOTICE"
++            android:title="@string/pref_notice_title"
++            android:summary="@string/pref_notice_summary"
++            app:iconSpaceReserved="false" />
++
++    </PreferenceCategory>
++
+ </PreferenceScreen>
+diff --git a/android/lib/build.gradle b/android/lib/build.gradle
+index e3edb750abf7..54d3d36803fe 100644
+--- a/android/lib/build.gradle
++++ b/android/lib/build.gradle
+@@ -22,6 +22,12 @@ android {
+     defaultConfig {
+         minSdk 26
+         targetSdk 37
++
++        if (gradle.startParameter.taskNames.any { it.toLowerCase().contains("bundle") || it.toLowerCase().contains("universal") }) {
++            ndk {
++                abiFilters.addAll(coAbiSplit)
++            }
++        }
+         versionCode 1
+         versionName "1.0"
+ 
+@@ -327,3 +333,25 @@ afterEvaluate {
+         dependsOn copyDocTemplates
+     }
+ }
++
++
++// WORDPRO_TRIM_RELEASE_ASSETS
++tasks.matching { it.name == 'generateCoolReleaseAssets' }.configureEach {
++    doLast {
++        def distDir = file("${project.layout.projectDirectory}/src/release/assets/dist")
++        delete fileTree(dir: distDir, includes: [
++            '**/*.js.map',
++            'images/help/**',
++            'admin-bundle.js',
++            'adminIntegratorSettings.html',
++            'debug.html',
++            'framed.html',
++            'framed.doc.html',
++            'load.doc.html',
++            'multidocs.html',
++            'wasm.html',
++            'documents.html',
++            'images/collabora-office-white.svg'
++        ])
++    }
++}
+diff --git a/android/lib/src/main/java/org/libreoffice/androidlib/DocumentCloseService.java b/android/lib/src/main/java/org/libreoffice/androidlib/DocumentCloseService.java
+index a4bb6f8d740b..5d7b7733df70 100644
+--- a/android/lib/src/main/java/org/libreoffice/androidlib/DocumentCloseService.java
++++ b/android/lib/src/main/java/org/libreoffice/androidlib/DocumentCloseService.java
+@@ -40,6 +40,7 @@ public class DocumentCloseService extends Service {
+     private static int sClosing = 0;
+     private static final Map<String, Integer> sClosingByUri = new HashMap<>();
+     private static final Map<String, List<Runnable>> sWaiters = new HashMap<>();
++    private static final List<Runnable> sAnyWaiters = new ArrayList<>();
+ 
+     public static void documentOpened(Context context) {
+         synchronized (sLock) {
+@@ -75,6 +76,7 @@ public class DocumentCloseService extends Service {
+     /** Takes the URI given to pendingStarted. */
+     public static void pendingFinished(Context context, String uri) {
+         List<Runnable> waiters = null;
++        List<Runnable> anyWaiters = null;
+         synchronized (sLock) {
+             if (uri != null) {
+                 Integer count = sClosingByUri.get(uri);
+@@ -87,11 +89,17 @@ public class DocumentCloseService extends Service {
+                 }
+             }
+             adjust(context, 0, -1);
++            if (sClosing <= 0 && !sAnyWaiters.isEmpty())
++                anyWaiters = new ArrayList<>(sAnyWaiters);
+         }
+         if (waiters != null) {
+             for (Runnable waiter : waiters)
+                 sMainHandler.post(waiter);
+         }
++        if (anyWaiters != null) {
++            for (Runnable waiter : anyWaiters)
++                sMainHandler.post(waiter);
++        }
+     }
+ 
+     public static boolean isPending(String uri) {
+@@ -100,6 +108,40 @@ public class DocumentCloseService extends Service {
+         }
+     }
+ 
++    public static boolean isAnyPending() {
++        synchronized (sLock) {
++            return sClosing > 0;
++        }
++    }
++
++    /**
++     * Run the work on the main thread once no document is closing any more, or
++     * when the timeout passes, whichever comes first.
++     */
++    public static void whenNonePending(long timeoutMs, Runnable work) {
++        final Runnable waiter = new Runnable() {
++            @Override
++            public void run() {
++                sMainHandler.removeCallbacks(this);
++                synchronized (sLock) {
++                    if (!sAnyWaiters.remove(this))
++                        return;
++                    if (sClosing > 0)
++                        Log.w(TAG, "gave up waiting for closing document(s), remaining=" + sClosing);
++                }
++                work.run();
++            }
++        };
++        synchronized (sLock) {
++            if (sClosing <= 0) {
++                sMainHandler.post(work);
++                return;
++            }
++            sAnyWaiters.add(waiter);
++        }
++        sMainHandler.postDelayed(waiter, timeoutMs);
++    }
++
+     /**
+      * Run the work on the main thread once no document with this URI is closing any more, or
+      * when the timeout passes, whichever comes first.
+diff --git a/android/lib/src/main/java/org/libreoffice/androidlib/LOActivity.java b/android/lib/src/main/java/org/libreoffice/androidlib/LOActivity.java
+index 654a62067c75..30bfebfe575f 100644
+--- a/android/lib/src/main/java/org/libreoffice/androidlib/LOActivity.java
++++ b/android/lib/src/main/java/org/libreoffice/androidlib/LOActivity.java
+@@ -108,6 +108,7 @@ public class LOActivity extends AppCompatActivity {
+     private static final String ASSETS_EXTRACTED_GIT_COMMIT = "ASSETS_EXTRACTED_GIT_COMMIT";
+     private static final int PERMISSION_WRITE_EXTERNAL_STORAGE = 777;
+     private static final long CLOSE_TIMEOUT_MS = 30 * 1000;
++    private Runnable mWpInjectRunnable;
+     private static final String KEY_ENABLE_SHOW_DEBUG_INFO = "ENABLE_SHOW_DEBUG_INFO";
+     private static final String KEY_ALL_FILES_ACCESS_DECLINED = "ALL_FILES_ACCESS_DECLINED";
+ 
+@@ -458,18 +459,25 @@ public class LOActivity extends AppCompatActivity {
+ 
+     private void initUIWhenDocumentFree() {
+         final String uri = intentUri();
+-        if (uri == null || !DocumentCloseService.isPending(uri)) {
++        final boolean uriPending = uri != null && DocumentCloseService.isPending(uri);
++        final boolean anyPending = DocumentCloseService.isAnyPending();
++        if (!uriPending && !anyPending) {
+             initUI();
+             return;
+         }
+ 
+         mProgressDialog.indeterminate(R.string.loading);
+-        DocumentCloseService.whenNotPending(uri, CLOSE_TIMEOUT_MS, () -> {
++        final Runnable startWhenFree = () -> {
+             if (isFinishing() || isDestroyed())
+                 return;
+ 
+             initUI();
+-        });
++        };
++        if (anyPending) {
++            DocumentCloseService.whenNonePending(Math.min(CLOSE_TIMEOUT_MS, 10 * 1000L), startWhenFree);
++        } else {
++            DocumentCloseService.whenNotPending(uri, CLOSE_TIMEOUT_MS, startWhenFree);
++        }
+     }
+ 
+     /** Actual initialization of the UI. */
+@@ -704,7 +712,7 @@ public class LOActivity extends AppCompatActivity {
+         if ((getIntent().getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0)
+             return false;
+ 
+-        return !Environment.isExternalStorageManager() && resolveSaveTarget(uri) != null;
++        return false; // Play Store compliance: use SAF instead of MANAGE_EXTERNAL_STORAGE
+     }
+ 
+     /** Show something in fullscreen mode. Required to show slideshows (but also, say, videos) in a fullscreen view */
+@@ -1171,6 +1179,10 @@ public class LOActivity extends AppCompatActivity {
+         stopWatchingForHardwareKeyboard();
+ 
+         if (mWebView != null) {
++            if (mWpInjectRunnable != null) {
++                mWebView.removeCallbacks(mWpInjectRunnable);
++                mWpInjectRunnable = null;
++            }
+             // Remove the webview from the hierarchy & destroy
+             final ViewGroup viewGroup = (ViewGroup) mWebView.getParent();
+             if (viewGroup != null)
+@@ -1597,8 +1609,9 @@ public class LOActivity extends AppCompatActivity {
+                         mWebView.evaluateJavascript(js, null);
+                     }
+                 };
+-                mWebView.postDelayed(wpInjectRunnable, 2500);
+-                mWebView.postDelayed(wpInjectRunnable, 5000);
++                mWpInjectRunnable = wpInjectRunnable;
++                mWebView.postDelayed(mWpInjectRunnable, 2500);
++                mWebView.postDelayed(mWpInjectRunnable, 5000);
+             }
+         } catch (Exception ignored) {}
+ 
+@@ -2009,14 +2022,20 @@ public class LOActivity extends AppCompatActivity {
+             case "BYE":
+                 closeDocumentAndFinish();
+                 return false;
+-            case "PRINT":
++            case "PRINT": {
++                final String printOptions = (messageAndParam.length > 1
++                    && messageAndParam[1] != null
++                    && !messageAndParam[1].trim().isEmpty())
++                    ? messageAndParam[1].trim()
++                    : null;
+                 getMainHandler().post(new Runnable() {
+                     @Override
+                     public void run() {
+-                        LOActivity.this.initiatePrint();
++                        LOActivity.this.initiatePrint(printOptions);
+                     }
+                 });
+                 return false;
++            }
+             case "SAVE":
+                 copyTempBackToIntent();
+                 sendBroadcast(messageAndParam[0], messageAndParam[1]);
+@@ -2367,6 +2386,10 @@ public class LOActivity extends AppCompatActivity {
+     private static final String ACTION_WORDPRO_PRINT_PDF = "com.wordpro.print.action.PRINT_PDF";
+ 
+     private void initiatePrint() {
++        initiatePrint(null);
++    }
++
++    private void initiatePrint(String customOptions) {
+         File pdfFile = new File(getCacheDir(), "print.pdf");
+ 
+         if (pdfFile.exists() && !pdfFile.delete()) {
+@@ -2375,11 +2398,15 @@ public class LOActivity extends AppCompatActivity {
+             return;
+         }
+ 
+-        String options = "{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"},"
+-                + "\"ExportNotes\":{\"type\":\"boolean\",\"value\":\"false\"}}";
++        String options = (customOptions != null && customOptions.startsWith("{"))
++                    ? customOptions
++                    : "{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"},"
++                    + "\"ExportNotes\":{\"type\":\"boolean\",\"value\":\"false\"}}";
++
++        Log.d(TAG, "initiatePrint options=" + options);
+ 
+         boolean exported = saveAsWithResult(
+-                pdfFile.toURI().toString(), "pdf", options);
++                    pdfFile.toURI().toString(), "pdf", options);
+ 
+         if (!exported || !pdfFile.isFile() || pdfFile.length() == 0) {
+             Toast.makeText(this, "Gagal membuat PDF untuk dicetak.",
+diff --git a/browser/css/backstage.css b/browser/css/backstage.css
+index 3bd420204597..bd50bf165b8d 100644
+--- a/browser/css/backstage.css
++++ b/browser/css/backstage.css
+@@ -103,7 +103,7 @@ body:not([data-doctype]) .backstage-view {
+ }
+ 
+ .backstage-header-title::before {
+-	background-image: url('images/collabora-office-white.svg');
++	background-image: url('images/wordpro-editor-logo.png');
+ }
+ 
+ .backstage-header-close {
+diff --git a/browser/html/cool.html.m4 b/browser/html/cool.html.m4
+index 2cbb40db7131..6de414561fbc 100644
+--- a/browser/html/cool.html.m4
++++ b/browser/html/cool.html.m4
+@@ -255,7 +255,7 @@ m4_ifelse(PREVIEW, [true],
+       <div id="about-dialog" tabIndex="0">
+         <div id="about-dialog-header">
+           <fig id="integrator-logo"></fig>
+-          <h1 id="product-name">Collabora Online</h1>
++          <h1 id="product-name">WordPro Office Suite</h1>
+         </div>
+         <hr/>
+         <div id="about-dialog-container">
+diff --git a/browser/src/app/Socket.ts b/browser/src/app/Socket.ts
+index 81fdc5b9e1d5..01bb364ba188 100644
+--- a/browser/src/app/Socket.ts
++++ b/browser/src/app/Socket.ts
+@@ -367,7 +367,7 @@ class Socket {
+ 							'{productname}',
+ 							typeof brandProductName !== 'undefined'
+ 								? brandProductName
+-								: 'Collabora Online Development Edition (unbranded)',
++								: 'WordPro Office Suite',
+ 						) + e,
+ 					cmd: 'socket',
+ 					kind: 'failed',
+@@ -2209,7 +2209,7 @@ class Socket {
+ 						'{productname}',
+ 						typeof brandProductName !== 'undefined'
+ 							? brandProductName
+-							: 'Collabora Online Development Edition (unbranded)',
++							: 'WordPro Office Suite',
+ 					);
+ 					msg = msg.replace('{0}', window.expectedServerId);
+ 					msg = msg.replace('{1}', window.routeToken);
+@@ -3058,7 +3058,7 @@ class Socket {
+ 				'{productname}',
+ 				typeof brandProductName !== 'undefined'
+ 					? brandProductName
+-					: 'Collabora Online Development Edition (unbranded)',
++					: 'WordPro Office Suite',
+ 			);
+ 			this._map.fire('infobar', {
+ 				msg: textMsg,
+diff --git a/browser/src/app/Util.ts b/browser/src/app/Util.ts
+index d323ff5f01b8..39180b3ff943 100644
+--- a/browser/src/app/Util.ts
++++ b/browser/src/app/Util.ts
+@@ -223,7 +223,7 @@ class Util {
+ 		let brandFAQURL =
+ 			typeof brandProductFAQURL !== 'undefined'
+ 				? brandProductFAQURL
+-				: 'https://www.collaboraoffice.org/post/faq/';
++				: 'mailto:wordpro.support@gmail.com?subject=WordPro%20Office%20Support';
+ 		const customWindow = window as any;
+ 		if (customWindow.feedbackUrl && customWindow.buyProductUrl) {
+ 			const integratorUrl = encodeURIComponent(customWindow.buyProductUrl);
+diff --git a/browser/src/canvas/sections/FormulaErrorHelpSection.ts b/browser/src/canvas/sections/FormulaErrorHelpSection.ts
+index 97393a777ecb..5ed49e7eb7f5 100644
+--- a/browser/src/canvas/sections/FormulaErrorHelpSection.ts
++++ b/browser/src/canvas/sections/FormulaErrorHelpSection.ts
+@@ -95,7 +95,7 @@ class FormulaErrorHelpSection extends HTMLObjectSection {
+ 			// the UI locale if the site has it, else its bare language, else English
+ 			const candidates = [uiLocale, uiLocale.split('-')[0]];
+ 			const locale = candidates.find((l) => siteLocales.includes(l)) ?? 'en-US';
+-			const url = `https://help.collaboraoffice.com/latest/${locale}/text/scalc/05/02140000.html?DbPAR=CALC`;
++			const url = `mailto:wordpro.support@gmail.com?subject=WordPro%20Calc%20Help%20(${locale})`;
+ 			window.open(url, '_blank', 'noopener');
+ 		});
+ 
+diff --git a/browser/src/control/Control.AboutDialog.ts b/browser/src/control/Control.AboutDialog.ts
+index 89cb1d486df2..23901163f984 100644
+--- a/browser/src/control/Control.AboutDialog.ts
++++ b/browser/src/control/Control.AboutDialog.ts
+@@ -123,7 +123,7 @@ class AboutDialog {
+ 			productName =
+ 				typeof brandProductName === 'string' && brandProductName.length > 0
+ 					? brandProductName
+-					: 'Collabora Online Development Edition (unbranded)';
++					: 'WordPro Office Suite';
+ 		}
+ 
+ 		const productNameElement = content.querySelector(
+@@ -140,13 +140,9 @@ class AboutDialog {
+ 
+ 		// Version
+ 		elements.coolwsdVersion.textContent = info.coolwsdVersion;
+-		this.appendSpanAndLink(
+-			elements.coolwsdVersion,
+-			' git hash:\xA0',
+-			`https://gerrit.collaboraoffice.com/plugins/gitiles/online/+log/${info.coolwsdHash}`,
+-			info.coolwsdHash,
+-			info.wsdOptions,
+-		);
++		const buildSpan = document.createElement('span');
++		buildSpan.textContent = ` (build ${info.coolwsdHash})`;
++		elements.coolwsdVersion.appendChild(buildSpan);
+ 
+ 		// Served By and Server ID
+ 		const label = document.createElement('span');
+diff --git a/browser/src/control/Control.BackstageView.ts b/browser/src/control/Control.BackstageView.ts
+index f5e54d42601a..a673663f1c76 100644
+--- a/browser/src/control/Control.BackstageView.ts
++++ b/browser/src/control/Control.BackstageView.ts
+@@ -1501,10 +1501,10 @@ class BackstageView extends window.L.Class {
+ 	}
+ 
+ 	private executePrint(): void {
+-		if (window.ThisIsAnApp) {
+-			window.postMobileMessage('PRINT');
+-		} else if (this.map && this.map.print) {
++		if (this.map && this.map.print) {
+ 			this.map.print();
++		} else if (window.ThisIsAnApp) {
++			window.postMobileMessage('PRINT');
+ 		}
+ 		this.hide();
+ 	}
+diff --git a/browser/src/control/Control.Menubar.ts b/browser/src/control/Control.Menubar.ts
+index 26c9713e4e5c..943f7d23017d 100644
+--- a/browser/src/control/Control.Menubar.ts
++++ b/browser/src/control/Control.Menubar.ts
+@@ -2823,9 +2823,9 @@ class Menubar extends window.L.Control {
+ 		} else if (id === 'feedback' && this._map.feedback) {
+ 			this._map.feedback.showFeedbackDialog();
+ 		} else if (id === 'report-an-issue') {
+-			window.open('https://github.com/CollaboraOnline/online/issues', '_blank', 'noopener');
++			window.open('mailto:wordpro.support@gmail.com?subject=WordPro%20Office%20Issue', '_blank', 'noopener');
+ 		} else if (id === 'forum') {
+-			window.open('https://forum.collaboraonline.com', '_blank', 'noopener');
++			window.open('mailto:wordpro.support@gmail.com?subject=WordPro%20Office%20Support', '_blank', 'noopener');
+ 		} else if (id === 'inserthyperlink') {
+ 			app.dispatcher.dispatch('hyperlinkdialog');
+ 		} else if (id === 'keyboard-shortcuts' || id === 'online-help') {
+diff --git a/browser/src/control/Control.NotebookbarCalc.js b/browser/src/control/Control.NotebookbarCalc.js
+index 80d0f5380ba2..7028c01f65fc 100644
+--- a/browser/src/control/Control.NotebookbarCalc.js
++++ b/browser/src/control/Control.NotebookbarCalc.js
+@@ -1217,6 +1217,73 @@ window.L.Control.NotebookbarCalc = window.L.Control.NotebookbarWriter.extend({
+ 				]
+ 			},
+ 			{ type: 'separator', id: 'layout-pageformatdialog-break', orientation: 'vertical' },
++			{
++				'type': 'overflowgroup',
++				'id': 'layout-scale-to-fit',
++				'name': _('Scale to Fit'),
++				'children': [
++					{
++						'id': 'layout-scale-to-fit-btn',
++						'type': 'bigtoolitem',
++						'text': _('Scale to Fit'),
++						'command': '.uno:PageFormatDialog',
++						'accessibility': { focusBack: true, combination: 'SF', de: null }
++					}
++				]
++			},
++			{ type: 'separator', id: 'layout-scaletofit-break', orientation: 'vertical' },
++			{
++				'type': 'overflowgroup',
++				'id': 'layout-print-area-group',
++				'name': _('Print Area'),
++				'children': [
++					{
++						'type': 'container',
++						'vertical': 'true',
++						'children': [
++							{
++								'type': 'toolbox',
++								'children': [
++									{
++										'id': 'layout-define-print-area',
++										'type': 'toolitem',
++										'text': _('Set Print Area'),
++										'command': '.uno:DefinePrintArea',
++										'accessibility': { focusBack: true, combination: 'PA', de: null }
++									},
++									{
++										'id': 'layout-add-print-area',
++										'type': 'toolitem',
++										'text': _('Add Print Area'),
++										'command': '.uno:AddPrintArea',
++										'accessibility': { focusBack: true, combination: 'AP', de: null }
++									}
++								]
++							},
++							{
++								'type': 'toolbox',
++								'children': [
++									{
++										'id': 'layout-edit-print-area',
++										'type': 'toolitem',
++										'text': _('Edit Print Area'),
++										'command': '.uno:EditPrintArea',
++										'accessibility': { focusBack: true, combination: 'EP', de: null }
++									},
++									{
++										'id': 'layout-clear-print-area',
++										'type': 'toolitem',
++										'text': _('Clear Print Area'),
++										'command': '.uno:DeletePrintArea',
++										'accessibility': { focusBack: true, combination: 'CP', de: null }
++									}
++								]
++							}
++						]
++					}
++				]
++			},
++			{ type: 'separator', id: 'layout-printarea-custom-break', orientation: 'vertical' },
+ 			{
+ 				'id': 'layout-sheet-right-to-left',
+ 				'type': 'bigtoolitem',
+diff --git a/browser/src/control/Control.NotebookbarImpress.js b/browser/src/control/Control.NotebookbarImpress.js
+index 4f0c27752cd2..4d84356d5acd 100644
+--- a/browser/src/control/Control.NotebookbarImpress.js
++++ b/browser/src/control/Control.NotebookbarImpress.js
+@@ -104,7 +104,7 @@ window.L.Control.NotebookbarImpress = window.L.Control.NotebookbarWriter.extend(
+ 				'accessibility': { focusBack: false, combination: 'P', de: null }
+ 			},
+ 			JSDialog.ImpressTransitionTab.getEntry(),
+-			// JSDialog.ImpressAnimationTab.getEntry(), requires core change
++			JSDialog.ImpressAnimationTab.getEntry(),
+ 			{
+ 				'id': 'Slideshow-tab-label',
+ 				'text': _('Slide Show'),
+@@ -200,7 +200,7 @@ window.L.Control.NotebookbarImpress = window.L.Control.NotebookbarWriter.extend(
+ 			this.getInsertTab(),
+ 			this.getDesignTab(),
+ 			this.getTransitionTab(),
+-			// this.getAnimationTab(), requires core change
++			this.getAnimationTab(),
+ 			this.getSlideshowTab(),
+ 			this.getReviewTab(),
+ 			this.getFormatTab(),
+@@ -531,8 +531,38 @@ window.L.Control.NotebookbarImpress = window.L.Control.NotebookbarWriter.extend(
+ 	},
+ 
+ 	getAnimationTab: function() {
+-		const tab = JSDialog.ImpressAnimationTab;
+-		return this.getTabPage(tab.getName(), tab.getContent());
++		const content = [
++			{
++				'type': 'overflowgroup',
++				'id': 'animation-panel-group',
++				'name': _('Animations'),
++				'children': [
++					{
++						'id': 'animation-custom-panel',
++						'type': 'bigtoolitem',
++						'text': _UNO('.uno:CustomAnimation', 'presentation', true),
++						'command': '.uno:CustomAnimation',
++						'accessibility': { focusBack: true, combination: 'CA', de: null }
++					}
++				]
++			},
++			{ type: 'separator', id: 'animation-preview-break', orientation: 'vertical' },
++			{
++				'type': 'overflowgroup',
++				'id': 'animation-preview-group',
++				'name': _('Preview'),
++				'children': [
++					{
++						'id': 'animation-preview-current',
++						'type': 'bigcustomtoolitem',
++						'text': _('From Current Slide'),
++						'command': 'presentation-currentslide',
++						'accessibility': { focusBack: true, combination: 'FC', de: null }
++					}
++				]
++			}
++		];
++		return this.getTabPage(JSDialog.ImpressAnimationTab.getName(), content);
+ 	},
+ 
+ 	getSlideshowTab: function() {
+diff --git a/browser/src/control/Control.Zotero.js b/browser/src/control/Control.Zotero.js
+index fd500aa4fcb1..0a9ddb97f0a1 100644
+--- a/browser/src/control/Control.Zotero.js
++++ b/browser/src/control/Control.Zotero.js
+@@ -1540,7 +1540,7 @@ window.L.Control.Zotero = window.L.Control.extend({
+ 
+ 	unlinkCitations: function() {
+ 		this.map.uiManager.showInfoModal('zoterounlinkwarn', _('Unlink Citations'),
+-			_('Unlinking citations will prevent Collabora Online from updating citations and bibliography in this document.'),
++			_('Unlinking citations will prevent WordPro Office Suite from updating citations and bibliography in this document.'),
+ 			null, _('Confirm'), this.handleUnlinkCitations.bind(this));
+ 	},
+ 
+diff --git a/browser/src/control/Notebookbar.ImpressAnimationTab.ts b/browser/src/control/Notebookbar.ImpressAnimationTab.ts
+index 7c44ef2395f2..ee04fd900610 100644
+--- a/browser/src/control/Notebookbar.ImpressAnimationTab.ts
++++ b/browser/src/control/Notebookbar.ImpressAnimationTab.ts
+@@ -11,9 +11,1012 @@
+ 
+ /*
+  * Notebookbar.ImpressAnimationTab.ts
++ * Menampilkan effect_list sebagai kartu efek interaktif + pratinjau animasi
++ * khusus pada area tulisan/objek yang sedang dipilih di editor.
+  */
+ 
++interface EffectListItem {
++	index: number;
++	text: string;
++	selected: boolean;
++}
++
++type EffectCategoryKey = 'entrance' | 'emphasis' | 'exit' | 'motion';
++
++class AnimationEffectCardController {
++	private static readonly STYLE_ID = 'lo-animation-effect-cards-style';
++	private static readonly GRID_CLASS = 'lo-effect-cards-wrapper';
++	private static readonly HIDDEN_LIST_CLASS = 'lo-effect-list-hidden';
++	private static readonly OVERLAY_CLASS = 'lo-effect-preview-layer';
++	private static readonly TOAST_CLASS = 'lo-effect-preview-toast';
++
++	private observer: MutationObserver | null = null;
++	private rafPending = false;
++	private lastSignature = '';
++	private activeCleanup: (() => void) | null = null;
++	private toastTimer: ReturnType<typeof setTimeout> | null = null;
++	private isDispatching = false;
++	private autoAddTimer: ReturnType<typeof setTimeout> | null = null;
++
++	public start(): void {
++		this.injectStyles();
++		this.scheduleSync();
++
++		if (this.observer) return;
++		this.observer = new MutationObserver((mutations) => {
++			if (this.isDispatching) return;
++			for (let i = 0; i < mutations.length; i++) {
++				const rawTarget = mutations[i].target;
++				const target =
++					rawTarget.nodeType === 1
++						? (rawTarget as HTMLElement)
++						: rawTarget.parentElement;
++				if (!target || !target.closest) continue;
++				if (
++					target.closest('.' + AnimationEffectCardController.GRID_CLASS) ||
++					target.closest('.' + AnimationEffectCardController.OVERLAY_CLASS) ||
++					target.closest('.' + AnimationEffectCardController.TOAST_CLASS)
++				) {
++					continue;
++				}
++				this.scheduleSync();
++				break;
++			}
++		});
++
++		this.observer.observe(document.body, {
++			childList: true,
++			subtree: true,
++			attributes: true,
++			attributeFilter: ['selected', 'aria-selected', 'disabled', 'class'],
++		});
++	}
++
++	private scheduleSync(): void {
++		if (this.rafPending) return;
++		this.rafPending = true;
++		requestAnimationFrame(() => {
++			this.rafPending = false;
++			this.syncEffectCards();
++		});
++	}
++
++	private injectStyles(): void {
++		if (document.getElementById(AnimationEffectCardController.STYLE_ID)) return;
++		const style = document.createElement('style');
++		style.id = AnimationEffectCardController.STYLE_ID;
++		style.textContent = `
++			.${AnimationEffectCardController.HIDDEN_LIST_CLASS} {
++				display: none !important;
++			}
++			.${AnimationEffectCardController.GRID_CLASS} {
++				width: 100%;
++				box-sizing: border-box;
++				padding: 4px 2px 6px;
++			}
++			.lo-effect-cards-grid {
++				display: grid;
++				grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
++				gap: 6px;
++				max-height: 185px;
++				overflow-y: auto;
++				-webkit-overflow-scrolling: touch;
++				padding: 2px;
++			}
++			.lo-effect-card {
++				--lo-effect-accent: #16a34a;
++				--lo-effect-bg: #f0fdf4;
++				appearance: none;
++				display: flex;
++				flex-direction: column;
++				align-items: center;
++				justify-content: center;
++				gap: 4px;
++				min-height: 62px;
++				padding: 7px 5px;
++				border-radius: 9px;
++				border: 1px solid rgba(15, 23, 42, 0.14);
++				background: #ffffff;
++				color: #1e293b;
++				cursor: pointer;
++				text-align: center;
++				transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
++				user-select: none;
++				-webkit-tap-highlight-color: transparent;
++			}
++			.lo-effect-card:hover {
++				border-color: var(--lo-effect-accent);
++				background: var(--lo-effect-bg);
++			}
++			.lo-effect-card:active {
++				transform: scale(0.95);
++			}
++			.lo-effect-card.is-selected {
++				border: 2px solid var(--lo-effect-accent);
++				background: var(--lo-effect-bg);
++				box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
++			}
++			.lo-effect-card[data-cat="entrance"] {
++				--lo-effect-accent: #16a34a;
++				--lo-effect-bg: #f0fdf4;
++			}
++			.lo-effect-card[data-cat="emphasis"] {
++				--lo-effect-accent: #d97706;
++				--lo-effect-bg: #fffbeb;
++			}
++			.lo-effect-card[data-cat="exit"] {
++				--lo-effect-accent: #dc2626;
++				--lo-effect-bg: #fef2f2;
++			}
++			.lo-effect-card[data-cat="motion"] {
++				--lo-effect-accent: #2563eb;
++				--lo-effect-bg: #eff6ff;
++			}
++			.lo-effect-card-icon {
++				display: inline-flex;
++				align-items: center;
++				justify-content: center;
++				width: 26px;
++				height: 26px;
++				border-radius: 7px;
++				background: var(--lo-effect-bg);
++				color: var(--lo-effect-accent);
++				border: 1px solid rgba(15, 23, 42, 0.08);
++				font-size: 14px;
++				font-weight: 700;
++				line-height: 1;
++			}
++			.lo-effect-card.is-selected .lo-effect-card-icon {
++				background: var(--lo-effect-accent);
++				color: #ffffff;
++				border-color: transparent;
++			}
++			.lo-effect-card-label {
++				font-size: 11px;
++				font-weight: 500;
++				line-height: 1.2;
++				max-width: 100%;
++				display: -webkit-box;
++				-webkit-line-clamp: 2;
++				-webkit-box-orient: vertical;
++				overflow: hidden;
++				word-break: break-word;
++			}
++			.lo-effect-cards-empty {
++				font-size: 11px;
++				color: #64748b;
++				background: rgba(15, 23, 42, 0.04);
++				border: 1px dashed rgba(15, 23, 42, 0.18);
++				border-radius: 8px;
++				padding: 10px 8px;
++				text-align: center;
++				line-height: 1.35;
++			}
++			.${AnimationEffectCardController.OVERLAY_CLASS} {
++				position: fixed;
++				pointer-events: none;
++				z-index: 9500;
++				transform-origin: center center;
++				will-change: transform, opacity, clip-path;
++			}
++			.${AnimationEffectCardController.TOAST_CLASS} {
++				position: fixed;
++				left: 50%;
++				bottom: 18px;
++				transform: translateX(-50%);
++				z-index: 9600;
++				pointer-events: none;
++				background: rgba(15, 23, 42, 0.88);
++				color: #f8fafc;
++				font-size: 12px;
++				padding: 7px 14px;
++				border-radius: 999px;
++				box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
++				white-space: nowrap;
++			}
++		`;
++		document.head.appendChild(style);
++	}
++
++	private getEffectListRoot(): HTMLElement | null {
++		return document.getElementById('effect_list');
++	}
++
++	private getCategoryText(): string {
++		const catRoot = document.getElementById('categorylb');
++		if (!catRoot) return '';
++		const select =
++			catRoot.tagName === 'SELECT'
++				? (catRoot as HTMLSelectElement)
++				: (catRoot.querySelector('select') as HTMLSelectElement | null);
++		if (select && select.selectedIndex >= 0 && select.options[select.selectedIndex]) {
++			return select.options[select.selectedIndex].text || '';
++		}
++		const active = catRoot.querySelector(
++			'[aria-selected="true"], .selected, .ui-listbox-entry.selected',
++		);
++		return active ? (active.textContent || '').trim() : '';
++	}
++
++	private detectCategoryKey(categoryText: string): EffectCategoryKey {
++		const low = categoryText.toLowerCase();
++		if (low.indexOf('emphasis') !== -1 || low.indexOf('penekanan') !== -1) {
++			return 'emphasis';
++		}
++		if (low.indexOf('exit') !== -1 || low.indexOf('keluar') !== -1) {
++			return 'exit';
++		}
++		if (
++			low.indexOf('motion') !== -1 ||
++			low.indexOf('path') !== -1 ||
++			low.indexOf('jalur') !== -1
++		) {
++			return 'motion';
++		}
++		return 'entrance';
++	}
++
++	private getIconForEffect(name: string, cat: EffectCategoryKey): string {
++		const low = name.toLowerCase();
++		if (low.indexOf('appear') !== -1 || low.indexOf('muncul') !== -1) return '✦';
++		if (low.indexOf('disappear') !== -1 || low.indexOf('hilang') !== -1) return '✕';
++		if (low.indexOf('fade') !== -1 || low.indexOf('pudar') !== -1) return '◫';
++		if (low.indexOf('fly') !== -1 || low.indexOf('terbang') !== -1) {
++			return cat === 'exit' ? '↓' : '↑';
++		}
++		if (low.indexOf('float') !== -1 || low.indexOf('melayang') !== -1) return '⇑';
++		if (low.indexOf('wipe') !== -1 || low.indexOf('usap') !== -1) return '▸';
++		if (low.indexOf('split') !== -1 || low.indexOf('pisah') !== -1 || low.indexOf('belah') !== -1) {
++			return '↔';
++		}
++		if (low.indexOf('zoom') !== -1 || low.indexOf('perbesar') !== -1) return '⊕';
++		if (low.indexOf('spin') !== -1 || low.indexOf('putar') !== -1 || low.indexOf('swivel') !== -1) {
++			return '⟳';
++		}
++		if (low.indexOf('bounce') !== -1 || low.indexOf('pantul') !== -1) return '⤴';
++		if (low.indexOf('pulse') !== -1 || low.indexOf('denyut') !== -1) return '◉';
++		if (low.indexOf('teeter') !== -1 || low.indexOf('goyang') !== -1) return '≈';
++		if (low.indexOf('wheel') !== -1 || low.indexOf('roda') !== -1 || low.indexOf('circle') !== -1) {
++			return '◔';
++		}
++		if (cat === 'motion') return '⬈';
++		if (cat === 'emphasis') return '★';
++		if (cat === 'exit') return '◰';
++		return '▶';
++	}
++
++	private readEffectItems(root: HTMLElement): EffectListItem[] {
++		const items: EffectListItem[] = [];
++		const select =
++			root.tagName === 'SELECT'
++				? (root as HTMLSelectElement)
++				: (root.querySelector('select') as HTMLSelectElement | null);
++
++		if (select) {
++			for (let i = 0; i < select.options.length; i++) {
++				const opt = select.options[i];
++				const text = (opt.text || '').trim();
++				if (!text) continue;
++				items.push({
++					index: i,
++					text: text,
++					selected: i === select.selectedIndex || opt.selected,
++				});
++			}
++			return items;
++		}
++
++		const candidates = root.querySelectorAll(
++			'[role="option"], .ui-listbox-entry, li',
++		);
++		for (let i = 0; i < candidates.length; i++) {
++			const el = candidates[i] as HTMLElement;
++			const text = (el.textContent || '').trim();
++			if (!text) continue;
++			const selected =
++				el.getAttribute('aria-selected') === 'true' ||
++				el.classList.contains('selected');
++			items.push({ index: i, text: text, selected: selected });
++		}
++		return items;
++	}
++
++	private syncEffectCards(): void {
++		const listRoot = this.getEffectListRoot();
++		if (!listRoot || !listRoot.parentElement) return;
++
++		const parent = listRoot.parentElement;
++		let wrapper = parent.querySelector(
++			':scope > .' + AnimationEffectCardController.GRID_CLASS,
++		) as HTMLElement | null;
++
++		if (!wrapper) {
++			wrapper = document.createElement('div');
++			wrapper.className = AnimationEffectCardController.GRID_CLASS;
++			listRoot.insertAdjacentElement('afterend', wrapper);
++		}
++
++		listRoot.classList.add(AnimationEffectCardController.HIDDEN_LIST_CLASS);
++
++		const categoryText = this.getCategoryText();
++		const categoryKey = this.detectCategoryKey(categoryText);
++		const items = this.readEffectItems(listRoot);
++
++		const sigParts: string[] = [categoryKey, String(items.length)];
++		for (let i = 0; i < items.length; i++) {
++			sigParts.push(
++				items[i].index + ':' + (items[i].selected ? '1' : '0') + ':' + items[i].text,
++			);
++		}
++		const signature = sigParts.join('|');
++		if (signature === this.lastSignature && wrapper.childElementCount > 0) {
++			return;
++		}
++		this.lastSignature = signature;
++
++		const prevGrid = wrapper.querySelector('.lo-effect-cards-grid') as HTMLElement | null;
++		const prevScrollTop = prevGrid ? prevGrid.scrollTop : 0;
++
++		wrapper.textContent = '';
++
++		if (items.length === 0) {
++			const empty = document.createElement('div');
++			empty.className = 'lo-effect-cards-empty';
++			empty.textContent = _(
++				'Pilih tulisan/objek di slide lalu klik Add untuk memuat kartu efek.',
++			);
++			wrapper.appendChild(empty);
++			return;
++		}
++
++		const grid = document.createElement('div');
++		grid.className = 'lo-effect-cards-grid';
++		grid.setAttribute('role', 'listbox');
++
++		for (let i = 0; i < items.length; i++) {
++			const item = items[i];
++			const card = document.createElement('button');
++			card.type = 'button';
++			card.className =
++				'lo-effect-card' + (item.selected ? ' is-selected' : '');
++			card.setAttribute('data-cat', categoryKey);
++			card.setAttribute('role', 'option');
++			card.setAttribute('aria-selected', item.selected ? 'true' : 'false');
++			card.title = item.text;
++
++			const icon = document.createElement('span');
++			icon.className = 'lo-effect-card-icon';
++			icon.setAttribute('aria-hidden', 'true');
++			icon.textContent = this.getIconForEffect(item.text, categoryKey);
++
++			const label = document.createElement('span');
++			label.className = 'lo-effect-card-label';
++			label.textContent = item.text;
++
++			card.appendChild(icon);
++			card.appendChild(label);
++
++			card.addEventListener('click', () => {
++				this.onEffectCardClick(item, categoryKey, grid, card);
++			});
++
++			grid.appendChild(card);
++		}
++
++		wrapper.appendChild(grid);
++		grid.scrollTop = prevScrollTop;
++	}
++
++	private onEffectCardClick(
++		item: EffectListItem,
++		categoryKey: EffectCategoryKey,
++		grid: HTMLElement,
++		clickedCard: HTMLButtonElement,
++	): void {
++		const cards = grid.querySelectorAll('.lo-effect-card');
++		for (let i = 0; i < cards.length; i++) {
++			const c = cards[i];
++			c.classList.remove('is-selected');
++			c.setAttribute('aria-selected', 'false');
++		}
++		clickedCard.classList.add('is-selected');
++		clickedCard.setAttribute('aria-selected', 'true');
++
++		this.applyEffectToCore(item.index);
++		this.playSelectedTextPreview(item.text, categoryKey);
++	}
++
++	private hasAppliedSelection(): boolean {
++		const appliedList = document.getElementById('custom_animation_list');
++		if (!appliedList) return true;
++		const selected = appliedList.querySelector(
++			'[aria-selected="true"], .selected, tr.selected, option:checked',
++		);
++		return !!selected;
++	}
++
++	private dispatchCoreListIndex(index: number): void {
++		const listRoot = this.getEffectListRoot();
++		if (!listRoot) return;
++
++		this.isDispatching = true;
++		try {
++			const select =
++				listRoot.tagName === 'SELECT'
++					? (listRoot as HTMLSelectElement)
++					: (listRoot.querySelector('select') as HTMLSelectElement | null);
++			if (select && index >= 0 && index < select.options.length) {
++				select.selectedIndex = index;
++				select.dispatchEvent(new Event('change', { bubbles: true }));
++				return;
++			}
++
++			const candidates = listRoot.querySelectorAll(
++				'[role="option"], .ui-listbox-entry, li',
++			);
++			const target = candidates[index] as HTMLElement | undefined;
++			if (target) {
++				target.click();
++			}
++		} finally {
++			setTimeout(() => {
++				this.isDispatching = false;
++				this.lastSignature = '';
++				this.scheduleSync();
++			}, 30);
++		}
++	}
++
++	private applyEffectToCore(index: number): void {
++		const listRoot = this.getEffectListRoot();
++		if (!listRoot) return;
++
++		const addBtn = document.getElementById('add_effect') as HTMLButtonElement | null;
++		const select =
++			listRoot.tagName === 'SELECT'
++				? (listRoot as HTMLSelectElement)
++				: (listRoot.querySelector('select') as HTMLSelectElement | null);
++		const isEffectListDisabled =
++			(select && select.disabled) ||
++			listRoot.getAttribute('aria-disabled') === 'true' ||
++			listRoot.classList.contains('disabled');
++
++		if ((!this.hasAppliedSelection() || isEffectListDisabled) && addBtn && !addBtn.disabled) {
++			if (this.autoAddTimer) clearTimeout(this.autoAddTimer);
++			this.isDispatching = true;
++			addBtn.click();
++			this.autoAddTimer = setTimeout(() => {
++				this.autoAddTimer = null;
++				this.dispatchCoreListIndex(index);
++			}, 220);
++			return;
++		}
++
++		this.dispatchCoreListIndex(index);
++	}
++
++	private findDocumentCanvas(): HTMLCanvasElement | null {
++		const selectors = [
++			'canvas#document-canvas',
++			'.leaflet-tile-pane canvas',
++			'#map canvas',
++			'canvas',
++		];
++		let best: HTMLCanvasElement | null = null;
++		let bestArea = 0;
++
++		for (let s = 0; s < selectors.length; s++) {
++			const nodes = document.querySelectorAll(selectors[s]);
++			for (let i = 0; i < nodes.length; i++) {
++				const c = nodes[i] as HTMLCanvasElement;
++				if (c.classList.contains(AnimationEffectCardController.OVERLAY_CLASS)) {
++					continue;
++				}
++				const r = c.getBoundingClientRect();
++				const area = r.width * r.height;
++				if (r.width >= 120 && r.height >= 80 && area > bestArea) {
++					bestArea = area;
++					best = c;
++				}
++			}
++			if (best) return best;
++		}
++		return null;
++	}
++
++	private getSelectionRectInViewport(canvas: HTMLCanvasElement): DOMRect | null {
++		if (typeof ImpressAnimationTab.resolveSelectionRect === 'function') {
++			const customRect = ImpressAnimationTab.resolveSelectionRect();
++			if (customRect && customRect.width >= 8 && customRect.height >= 8) {
++				return customRect;
++			}
++		}
++
++		const boxSelectors = [
++			'.leaflet-overlay-pane svg rect',
++			'.leaflet-overlay-pane svg path',
++			'.graphic-selection',
++			'.leaflet-selection-overlay',
++		];
++		const canvasRect = canvas.getBoundingClientRect();
++		for (let s = 0; s < boxSelectors.length; s++) {
++			const els = document.querySelectorAll(boxSelectors[s]);
++			for (let i = 0; i < els.length; i++) {
++				const r = els[i].getBoundingClientRect();
++				const insideCanvas =
++					r.right > canvasRect.left &&
++					r.left < canvasRect.right &&
++					r.bottom > canvasRect.top &&
++					r.top < canvasRect.bottom;
++				const notWholeCanvas =
++					r.width < canvasRect.width * 0.98 || r.height < canvasRect.height * 0.98;
++				if (insideCanvas && notWholeCanvas && r.width >= 10 && r.height >= 10) {
++					return r;
++				}
++			}
++		}
++
++		return null;
++	}
++
++	private median(values: number[]): number {
++		if (values.length === 0) return 255;
++		const sorted = values.slice().sort((a, b) => a - b);
++		return sorted[Math.floor(sorted.length / 2)];
++	}
++
++	private extractTextSprite(
++		canvas: HTMLCanvasElement,
++		rect: DOMRect,
++	): { spriteCanvas: HTMLCanvasElement; coverColor: string | null } | null {
++		const canvasRect = canvas.getBoundingClientRect();
++		if (canvasRect.width <= 0 || canvasRect.height <= 0) return null;
++
++		const left = Math.max(rect.left, canvasRect.left);
++		const top = Math.max(rect.top, canvasRect.top);
++		const right = Math.min(rect.right, canvasRect.right);
++		const bottom = Math.min(rect.bottom, canvasRect.bottom);
++		const cssW = right - left;
++		const cssH = bottom - top;
++		if (cssW < 6 || cssH < 6) return null;
++
++		const scaleX = canvas.width / canvasRect.width;
++		const scaleY = canvas.height / canvasRect.height;
++
++		const sx = Math.max(0, Math.floor((left - canvasRect.left) * scaleX));
++		const sy = Math.max(0, Math.floor((top - canvasRect.top) * scaleY));
++		const sw = Math.min(canvas.width - sx, Math.ceil(cssW * scaleX));
++		const sh = Math.min(canvas.height - sy, Math.ceil(cssH * scaleY));
++		if (sw < 4 || sh < 4) return null;
++
++		const spriteCanvas = document.createElement('canvas');
++		spriteCanvas.width = sw;
++		spriteCanvas.height = sh;
++		spriteCanvas.className = AnimationEffectCardController.OVERLAY_CLASS;
++		spriteCanvas.style.left = left + 'px';
++		spriteCanvas.style.top = top + 'px';
++		spriteCanvas.style.width = cssW + 'px';
++		spriteCanvas.style.height = cssH + 'px';
++
++		const ctx = spriteCanvas.getContext('2d');
++		if (!ctx) return null;
++
++		try {
++			ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
++		} catch (e) {
++			return null;
++		}
++
++		let coverColor: string | null = null;
++		try {
++			const img = ctx.getImageData(0, 0, sw, sh);
++			const data = img.data;
++			const rs: number[] = [];
++			const gs: number[] = [];
++			const bs: number[] = [];
++			const stepX = Math.max(1, Math.floor(sw / 12));
++			const stepY = Math.max(1, Math.floor(sh / 12));
++
++			const pushSample = (x: number, y: number) => {
++				const idx = (y * sw + x) * 4;
++				if (data[idx + 3] > 200) {
++					rs.push(data[idx]);
++					gs.push(data[idx + 1]);
++					bs.push(data[idx + 2]);
++				}
++			};
++
++			for (let x = 0; x < sw; x += stepX) {
++				pushSample(x, 0);
++				pushSample(x, sh - 1);
++			}
++			for (let y = 0; y < sh; y += stepY) {
++				pushSample(0, y);
++				pushSample(sw - 1, y);
++			}
++
++			if (rs.length >= 4) {
++				const bgR = this.median(rs);
++				const bgG = this.median(gs);
++				const bgB = this.median(bs);
++				coverColor = 'rgb(' + bgR + ', ' + bgG + ', ' + bgB + ')';
++
++				const inner = 22;
++				const outer = 48;
++				for (let p = 0; p < data.length; p += 4) {
++					const dr = data[p] - bgR;
++					const dg = data[p + 1] - bgG;
++					const db = data[p + 2] - bgB;
++					const dist = Math.sqrt(dr * dr + dg * dg + db * db);
++					if (dist <= inner) {
++						data[p + 3] = 0;
++					} else if (dist < outer) {
++						const ratio = (dist - inner) / (outer - inner);
++						data[p + 3] = Math.round(data[p + 3] * ratio);
++					}
++				}
++				ctx.putImageData(img, 0, 0);
++			}
++		} catch (e) {
++			coverColor = null;
++		}
++
++		return { spriteCanvas: spriteCanvas, coverColor: coverColor };
++	}
++
++	private buildKeyframes(
++		effectName: string,
++		categoryKey: EffectCategoryKey,
++	): { keyframes: Keyframe[]; duration: number; easing: string } {
++		const low = effectName.toLowerCase();
++
++		if (
++			categoryKey === 'exit' ||
++			low.indexOf('disappear') !== -1 ||
++			low.indexOf('fade out') !== -1 ||
++			low.indexOf('hilang') !== -1
++		) {
++			if (low.indexOf('fly') !== -1 || low.indexOf('terbang') !== -1) {
++				return {
++					keyframes: [
++						{ transform: 'translate3d(0, 0, 0)', opacity: 1 },
++						{ transform: 'translate3d(0, 64px, 0)', opacity: 0 },
++					],
++					duration: 650,
++					easing: 'cubic-bezier(0.4, 0, 1, 1)',
++				};
++			}
++			if (low.indexOf('zoom') !== -1 || low.indexOf('perkecil') !== -1) {
++				return {
++					keyframes: [
++						{ transform: 'scale(1)', opacity: 1 },
++						{ transform: 'scale(0.15)', opacity: 0 },
++					],
++					duration: 600,
++					easing: 'ease-in',
++				};
++			}
++			if (low.indexOf('disappear') !== -1 || low.indexOf('hilang') !== -1) {
++				return {
++					keyframes: [
++						{ opacity: 1, offset: 0 },
++						{ opacity: 1, offset: 0.45 },
++						{ opacity: 0, offset: 0.5 },
++						{ opacity: 0, offset: 1 },
++					],
++					duration: 500,
++					easing: 'linear',
++				};
++			}
++			return {
++				keyframes: [{ opacity: 1 }, { opacity: 0 }],
++				duration: 650,
++				easing: 'ease-in',
++			};
++		}
++
++		if (categoryKey === 'emphasis') {
++			if (low.indexOf('spin') !== -1 || low.indexOf('putar') !== -1) {
++				return {
++					keyframes: [
++						{ transform: 'rotate(0deg)' },
++						{ transform: 'rotate(360deg)' },
++					],
++					duration: 750,
++					easing: 'ease-in-out',
++				};
++			}
++			if (low.indexOf('teeter') !== -1 || low.indexOf('goyang') !== -1) {
++				return {
++					keyframes: [
++						{ transform: 'rotate(0deg)' },
++						{ transform: 'rotate(-6deg)' },
++						{ transform: 'rotate(6deg)' },
++						{ transform: 'rotate(-4deg)' },
++						{ transform: 'rotate(3deg)' },
++						{ transform: 'rotate(0deg)' },
++					],
++					duration: 650,
++					easing: 'ease-in-out',
++				};
++			}
++			if (low.indexOf('grow') !== -1 || low.indexOf('shrink') !== -1 || low.indexOf('ukuran') !== -1) {
++				return {
++					keyframes: [
++						{ transform: 'scale(1)' },
++						{ transform: 'scale(1.24)' },
++						{ transform: 'scale(1)' },
++					],
++					duration: 700,
++					easing: 'ease-in-out',
++				};
++			}
++			if (low.indexOf('transpar') !== -1) {
++				return {
++					keyframes: [{ opacity: 1 }, { opacity: 0.25 }, { opacity: 1 }],
++					duration: 700,
++					easing: 'ease-in-out',
++				};
++			}
++			return {
++				keyframes: [
++					{ transform: 'scale(1)' },
++					{ transform: 'scale(1.13)' },
++					{ transform: 'scale(1)' },
++					{ transform: 'scale(1.07)' },
++					{ transform: 'scale(1)' },
++				],
++				duration: 650,
++				easing: 'ease-in-out',
++			};
++		}
++
++		if (categoryKey === 'motion') {
++			return {
++				keyframes: [
++					{ transform: 'translate3d(0, 0, 0)' },
++					{ transform: 'translate3d(42px, -18px, 0)', offset: 0.45 },
++					{ transform: 'translate3d(64px, 0, 0)', offset: 0.75 },
++					{ transform: 'translate3d(0, 0, 0)' },
++				],
++				duration: 950,
++				easing: 'ease-in-out',
++			};
++		}
++
++		if (low.indexOf('appear') !== -1 || low.indexOf('muncul') !== -1) {
++			return {
++				keyframes: [
++					{ opacity: 0, offset: 0 },
++					{ opacity: 0, offset: 0.2 },
++					{ opacity: 1, offset: 0.25 },
++					{ opacity: 1, offset: 1 },
++				],
++				duration: 450,
++				easing: 'linear',
++			};
++		}
++		if (low.indexOf('fly') !== -1 || low.indexOf('terbang') !== -1) {
++			return {
++				keyframes: [
++					{ transform: 'translate3d(0, 72px, 0)', opacity: 0 },
++					{ transform: 'translate3d(0, 0, 0)', opacity: 1 },
++				],
++				duration: 650,
++				easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
++			};
++		}
++		if (low.indexOf('float') !== -1 || low.indexOf('melayang') !== -1 || low.indexOf('rise') !== -1) {
++			return {
++				keyframes: [
++					{ transform: 'translate3d(0, 32px, 0)', opacity: 0 },
++					{ transform: 'translate3d(0, 0, 0)', opacity: 1 },
++				],
++				duration: 850,
++				easing: 'ease-out',
++			};
++		}
++		if (low.indexOf('wipe') !== -1 || low.indexOf('usap') !== -1) {
++			return {
++				keyframes: [
++					{ clipPath: 'inset(0 100% 0 0)', opacity: 1 },
++					{ clipPath: 'inset(0 0% 0 0)', opacity: 1 },
++				],
++				duration: 700,
++				easing: 'ease-out',
++			};
++		}
++		if (low.indexOf('split') !== -1 || low.indexOf('pisah') !== -1 || low.indexOf('belah') !== -1) {
++			return {
++				keyframes: [
++					{ clipPath: 'inset(0 50% 0 50%)', opacity: 1 },
++					{ clipPath: 'inset(0 0% 0 0%)', opacity: 1 },
++				],
++				duration: 650,
++				easing: 'ease-out',
++			};
++		}
++		if (low.indexOf('circle') !== -1 || low.indexOf('wheel') !== -1 || low.indexOf('roda') !== -1) {
++			return {
++				keyframes: [
++					{ clipPath: 'circle(0% at 50% 50%)', opacity: 1 },
++					{ clipPath: 'circle(85% at 50% 50%)', opacity: 1 },
++				],
++				duration: 700,
++				easing: 'ease-out',
++			};
++		}
++		if (low.indexOf('grow') !== -1 && low.indexOf('turn') !== -1) {
++			return {
++				keyframes: [
++					{ transform: 'scale(0.2) rotate(-180deg)', opacity: 0 },
++					{ transform: 'scale(1) rotate(0deg)', opacity: 1 },
++				],
++				duration: 700,
++				easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
++			};
++		}
++		if (low.indexOf('swivel') !== -1) {
++			return {
++				keyframes: [
++					{ transform: 'perspective(600px) rotateY(90deg)', opacity: 0.2 },
++					{ transform: 'perspective(600px) rotateY(0deg)', opacity: 1 },
++				],
++				duration: 700,
++				easing: 'ease-out',
++			};
++		}
++		if (low.indexOf('zoom') !== -1 || low.indexOf('perbesar') !== -1) {
++			return {
++				keyframes: [
++					{ transform: 'scale(0.18)', opacity: 0 },
++					{ transform: 'scale(1)', opacity: 1 },
++				],
++				duration: 600,
++				easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
++			};
++		}
++		if (low.indexOf('bounce') !== -1 || low.indexOf('pantul') !== -1) {
++			return {
++				keyframes: [
++					{ transform: 'translate3d(0, -56px, 0)', opacity: 0, offset: 0 },
++					{ transform: 'translate3d(0, 0, 0)', opacity: 1, offset: 0.45 },
++					{ transform: 'translate3d(0, -22px, 0)', opacity: 1, offset: 0.65 },
++					{ transform: 'translate3d(0, 0, 0)', opacity: 1, offset: 0.8 },
++					{ transform: 'translate3d(0, -8px, 0)', opacity: 1, offset: 0.9 },
++					{ transform: 'translate3d(0, 0, 0)', opacity: 1, offset: 1 },
++				],
++				duration: 850,
++				easing: 'ease-out',
++			};
++		}
++		if (low.indexOf('spin') !== -1 || low.indexOf('putar') !== -1) {
++			return {
++				keyframes: [
++					{ transform: 'rotate(-180deg) scale(0.7)', opacity: 0 },
++					{ transform: 'rotate(0deg) scale(1)', opacity: 1 },
++				],
++				duration: 700,
++				easing: 'ease-out',
++			};
++		}
++
++		return {
++			keyframes: [
++				{ opacity: 0, transform: 'translate3d(0, 8px, 0)' },
++				{ opacity: 1, transform: 'translate3d(0, 0, 0)' },
++			],
++			duration: 650,
++			easing: 'ease-out',
++		};
++	}
++
++	private showToast(message: string): void {
++		const existing = document.querySelector(
++			'.' + AnimationEffectCardController.TOAST_CLASS,
++		);
++		if (existing && existing.parentElement) {
++			existing.parentElement.removeChild(existing);
++		}
++		if (this.toastTimer) clearTimeout(this.toastTimer);
++
++		const toast = document.createElement('div');
++		toast.className = AnimationEffectCardController.TOAST_CLASS;
++		toast.textContent = message;
++		document.body.appendChild(toast);
++
++		this.toastTimer = setTimeout(() => {
++			if (toast.parentElement) toast.parentElement.removeChild(toast);
++			this.toastTimer = null;
++		}, 1800);
++	}
++
++	private playSelectedTextPreview(
++		effectName: string,
++		categoryKey: EffectCategoryKey,
++	): void {
++		if (this.activeCleanup) {
++			this.activeCleanup();
++			this.activeCleanup = null;
++		}
++
++		const canvas = this.findDocumentCanvas();
++		if (!canvas) {
++			this.showToast(_('Kanvas slide belum tersedia untuk pratinjau.'));
++			return;
++		}
++
++		const rect = this.getSelectionRectInViewport(canvas);
++		if (!rect) {
++			this.showToast(_('Pilih teks/objek pada slide untuk pratinjau efek.'));
++			return;
++		}
++
++		const extracted = this.extractTextSprite(canvas, rect);
++		if (!extracted) return;
++
++		const { spriteCanvas, coverColor } = extracted;
++		let coverDiv: HTMLDivElement | null = null;
++		if (coverColor) {
++			coverDiv = document.createElement('div');
++			coverDiv.className = AnimationEffectCardController.OVERLAY_CLASS;
++			coverDiv.style.left = spriteCanvas.style.left;
++			coverDiv.style.top = spriteCanvas.style.top;
++			coverDiv.style.width = spriteCanvas.style.width;
++			coverDiv.style.height = spriteCanvas.style.height;
++			coverDiv.style.backgroundColor = coverColor;
++			document.body.appendChild(coverDiv);
++		}
++
++		document.body.appendChild(spriteCanvas);
++
++		const spec = this.buildKeyframes(effectName, categoryKey);
++		let anim: Animation | null = null;
++		let cleaned = false;
++
++		const cleanup = () => {
++			if (cleaned) return;
++			cleaned = true;
++			if (anim) {
++				try {
++					anim.cancel();
++				} catch (e) {
++					// Abaikan jika sudah selesai
++				}
++			}
++			if (spriteCanvas.parentElement) {
++				spriteCanvas.parentElement.removeChild(spriteCanvas);
++			}
++			if (coverDiv && coverDiv.parentElement) {
++				coverDiv.parentElement.removeChild(coverDiv);
++			}
++			if (this.activeCleanup === cleanup) {
++				this.activeCleanup = null;
++			}
++		};
++
++		this.activeCleanup = cleanup;
++
++		if (typeof spriteCanvas.animate === 'function') {
++			anim = spriteCanvas.animate(spec.keyframes, {
++				duration: spec.duration,
++				easing: spec.easing,
++				fill: 'forwards',
++			});
++			anim.onfinish = () => {
++				setTimeout(cleanup, 120);
++			};
++			anim.oncancel = cleanup;
++			setTimeout(cleanup, spec.duration + 400);
++		} else {
++			setTimeout(cleanup, 300);
++		}
++	}
++}
++
+ class ImpressAnimationTab implements NotebookbarTab {
++	public static resolveSelectionRect: (() => DOMRect | null) | null = null;
++
+ 	public getName(): string {
+ 		return 'Animation';
+ 	}
+@@ -31,7 +1034,6 @@ class ImpressAnimationTab implements NotebookbarTab {
+ 		} as NotebookbarTabEntry;
+ 	}
+ 
+-	/* ids have to match animation pane ids from the .ui in the core */
+ 	public getContent(): NotebookbarTabContent {
+ 		const content = [
+ 			{
+@@ -154,3 +1156,89 @@ class ImpressAnimationTab implements NotebookbarTab {
+ }
+ 
+ JSDialog.ImpressAnimationTab = new ImpressAnimationTab();
++
++ImpressAnimationTab.resolveSelectionRect = (): DOMRect | null => {
++	const appAny: any = typeof app !== 'undefined' ? app : (window as any).app;
++	const gs: any =
++		(appAny && appAny.definitions && appAny.definitions.graphicSelection) ||
++		(window as any).GraphicSelection;
++	const rect: any = gs && gs.rectangle;
++	if (!rect || !(rect.width > 0) || !(rect.height > 0)) return null;
++
++	const layout: any = appAny && appAny.activeDocument && appAny.activeDocument.activeLayout;
++	const viewed: any = layout && layout.viewedRectangle;
++	const docAnchor: number[] = (layout && layout.documentAnchorPosition) || [0, 0];
++
++	let coreX: number;
++	let coreY: number;
++	let coreW: number;
++	let coreH: number;
++
++	const coolAny: any = typeof cool !== 'undefined' ? cool : (window as any).cool;
++	if (
++		layout &&
++		typeof layout.documentToViewX === 'function' &&
++		coolAny &&
++		typeof coolAny.SimplePoint === 'function' &&
++		viewed
++	) {
++		const tl = new coolAny.SimplePoint(rect.x1, rect.y1);
++		const br = new coolAny.SimplePoint(rect.x2, rect.y2);
++		coreX = layout.documentToViewX(tl);
++		coreW = layout.documentToViewX(br) - coreX;
++		if (typeof layout.documentToViewY === 'function') {
++			coreY = layout.documentToViewY(tl);
++			coreH = layout.documentToViewY(br) - coreY;
++		} else {
++			coreY = rect.pY1 - viewed.pY1 + (docAnchor[1] || 0);
++			coreH = rect.pHeight;
++		}
++	} else if (viewed) {
++		coreX = rect.pX1 - viewed.pX1 + (docAnchor[0] || 0);
++		coreY = rect.pY1 - viewed.pY1 + (docAnchor[1] || 0);
++		coreW = rect.pWidth;
++		coreH = rect.pHeight;
++	} else {
++		return null;
++	}
++
++	if (!(coreW > 0) || !(coreH > 0)) return null;
++
++	let canvas = document.getElementById('document-canvas') as HTMLCanvasElement | null;
++	if (!canvas) {
++		const candidates = document.querySelectorAll('#map canvas, canvas');
++		let bestArea = 0;
++		for (let i = 0; i < candidates.length; i++) {
++			const c = candidates[i] as HTMLCanvasElement;
++			if (c.classList.contains('lo-effect-preview-layer')) continue;
++			const r = c.getBoundingClientRect();
++			const area = r.width * r.height;
++			if (r.width >= 120 && r.height >= 80 && area > bestArea) {
++				bestArea = area;
++				canvas = c;
++			}
++		}
++	}
++	if (!canvas) return null;
++
++	const canvasRect = canvas.getBoundingClientRect();
++	if (!(canvasRect.width > 0) || !(canvasRect.height > 0)) return null;
++
++	const dpiFallback = appAny && appAny.dpiScale ? appAny.dpiScale : 1;
++	const scaleX = canvas.width > 0 ? canvasRect.width / canvas.width : 1 / dpiFallback;
++	const scaleY = canvas.height > 0 ? canvasRect.height / canvas.height : 1 / dpiFallback;
++
++	return new DOMRect(
++		canvasRect.left + coreX * scaleX,
++		canvasRect.top + coreY * scaleY,
++		coreW * scaleX,
++		coreH * scaleY,
++	);
++};
++
++const effectCardController = new AnimationEffectCardController();
++if (document.readyState === 'loading') {
++	document.addEventListener('DOMContentLoaded', () => effectCardController.start());
++} else {
++	effectCardController.start();
++}
+diff --git a/browser/src/control/Toolbar.js b/browser/src/control/Toolbar.js
+index 8c2667151a9e..24f26ed83824 100644
+--- a/browser/src/control/Toolbar.js
++++ b/browser/src/control/Toolbar.js
+@@ -212,8 +212,20 @@ window.L.Map.include({
+ 	},
+ 
+ 	print: function (options) {
++		var docLayer = this._docLayer || (typeof app !== 'undefined' && app.map && app.map._docLayer);
++		var docType = (typeof this.getDocType === 'function' && this.getDocType()) || (docLayer && docLayer._docType);
++		if (!options && docType === 'spreadsheet' && docLayer
++			&& typeof docLayer._selectedPart === 'number' && docLayer._selectedPart >= 0) {
++			var currentSheet = docLayer._selectedPart + 1;
++			options = JSON.stringify({
++				ExportFormFields: { type: 'boolean', value: false },
++				ExportNotes: { type: 'boolean', value: false },
++				SheetRange: { type: 'string', value: currentSheet + '-' + currentSheet },
++			});
++		}
++
+ 		if (window.ThisIsTheiOSApp || window.ThisIsTheAndroidApp || window.ThisIsTheMacOSApp || window.ThisIsTheWindowsApp || window.ThisIsTheQtApp) {
+-			window.postMobileMessage('PRINT');
++			window.postMobileMessage(options ? 'PRINT ' + options : 'PRINT');
+ 		} else {
+ 			this.showBusy(_('Downloading...'), false);
+ 			this.downloadAs('print.pdf', 'pdf', options, 'print');
+@@ -855,7 +867,7 @@ window.L.Map.include({
+ 		if (window.ThisIsAnApp) {
+ 			productName = window.MobileAppName;
+ 		} else {
+-			productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'Collabora Online Development Edition (unbranded)';
++			productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'WordPro Office Suite';
+ 		}
+ 
+ 		map.uiManager.showYesNoButton(id + '-box', productName, '', _('OK'), null, null, null, true);
+diff --git a/browser/src/control/backstage/Sidebar.tsx b/browser/src/control/backstage/Sidebar.tsx
+index 40f7c721bf59..7788b368dc2c 100644
+--- a/browser/src/control/backstage/Sidebar.tsx
++++ b/browser/src/control/backstage/Sidebar.tsx
+@@ -72,7 +72,7 @@ namespace BackstageTemplates {
+   export function header(props: HeaderProps): HTMLElement {
+     return (
+       <div class="backstage-header">
+-        <span class="backstage-header-title">Collabora Office</span>
++        <span class="backstage-header-title">WordPro Office Suite</span>
+         {props.isStarterMode || !props.closeButtonEnabled
+           ? null
+           : closeButton(props.onClose)}
+diff --git a/browser/src/control/onboarding/OnboardingSteps.ts b/browser/src/control/onboarding/OnboardingSteps.ts
+index 5375333af1df..443fce9c2c6c 100644
+--- a/browser/src/control/onboarding/OnboardingSteps.ts
++++ b/browser/src/control/onboarding/OnboardingSteps.ts
+@@ -23,8 +23,8 @@ function getOnboardingSteps(): OnboardingStep[] {
+ 		{
+ 			id: 'intro',
+ 			title: window.ThisIsAnApp
+-				? _('Welcome to Collabora Office')
+-				: _('Welcome to Collabora Online'),
++				? _('Welcome to WordPro Office Suite')
++				: _('Welcome to WordPro Office Suite'),
+ 			text: _(
+ 				'This short tour points out the parts of the screen you will use most.',
+ 			),
+diff --git a/browser/src/docdispatcher.ts b/browser/src/docdispatcher.ts
+index 29b828d4e1e9..5c39afea91b0 100644
+--- a/browser/src/docdispatcher.ts
++++ b/browser/src/docdispatcher.ts
+@@ -902,7 +902,11 @@ class Dispatcher {
+ 		};
+ 
+ 		this.actionsMap['print-all-sheets'] = function () {
+-			app.map.print();
++			const options = JSON.stringify({
++				ExportFormFields: { type: 'boolean', value: false },
++				ExportNotes: { type: 'boolean', value: false },
++			});
++			app.map.print(options);
+ 		};
+ 		this.actionsMap['togglerelative'] = function () {
+ 			app.map.sendUnoCommand('.uno:ToggleRelative');
+diff --git a/browser/src/layer/marker/ProgressOverlay.js b/browser/src/layer/marker/ProgressOverlay.js
+index 293d42153c3c..d325a9d075d3 100644
+--- a/browser/src/layer/marker/ProgressOverlay.js
++++ b/browser/src/layer/marker/ProgressOverlay.js
+@@ -30,7 +30,7 @@ L.ProgressOverlay = window.L.Layer.extend({
+ 		if (window.ThisIsAnApp) {
+ 			productName = window.MobileAppName;
+ 		} else {
+-			productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'Collabora Online Development Edition (unbranded)';
++			productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'WordPro Office Suite';
+ 		}
+ 		if (window.logoURL) {
+ 			this._spinner.style.setProperty(
+diff --git a/browser/src/map/Clipboard.js b/browser/src/map/Clipboard.js
+index 2134aded3886..d91c05d5239a 100644
+--- a/browser/src/map/Clipboard.js
++++ b/browser/src/map/Clipboard.js
+@@ -1717,7 +1717,7 @@ window.L.Clipboard = window.L.Class.extend({
+ 	},
+ 
+ 	_substProductName: function (msg) {
+-		var productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'Collabora Online Development Edition (unbranded)';
++		var productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'WordPro Office Suite';
+ 		return msg.replace('{productname}', productName);
+ 	},
+ 
+diff --git a/browser/src/map/handler/Map.VersionBar.js b/browser/src/map/handler/Map.VersionBar.js
+index 8c8f3fc5e270..ec83272de46e 100644
+--- a/browser/src/map/handler/Map.VersionBar.js
++++ b/browser/src/map/handler/Map.VersionBar.js
+@@ -47,7 +47,7 @@ window.L.Map.VersionBar = window.L.Handler.extend({
+ 		if (e && e.coolwsd_version) {
+ 			var latestVersion = e.coolwsd_version.split('.');
+ 			var currentVersion = app.socket.WSDServer.Version.split('.');
+-			var snackbarMessage = _('Your Collabora Online server needs updating. Version {0} is available.');
++			var snackbarMessage = _('Your WordPro Office Suite version needs updating. Version {0} is available.');
+ 			var length = Math.max(latestVersion.length, currentVersion.length);
+ 			for (var i = 0; i < length; i++) {
+ 				var v1 = i < latestVersion.length ? parseInt(latestVersion[i]) : 0;
+diff --git a/browser/src/map/handler/Map.WOPI.js b/browser/src/map/handler/Map.WOPI.js
+index f1c51cd16d12..b62250141b77 100644
+--- a/browser/src/map/handler/Map.WOPI.js
++++ b/browser/src/map/handler/Map.WOPI.js
+@@ -269,7 +269,7 @@ window.L.Map.WOPI = window.L.Handler.extend({
+ 		var docType = this._map.getDocType();
+ 		var moduleName = moduleByDocType[docType];
+ 
+-		var brand = (typeof brandProductName !== 'undefined' && brandProductName) ? brandProductName : 'Collabora Online';
++		var brand = (typeof brandProductName !== 'undefined' && brandProductName) ? brandProductName : 'WordPro Office Suite';
+ 		var product = moduleName ? brand.replace(/Online$/, moduleName).trim() : brand;
+ 		if (moduleName && product === brand)
+ 			product = brand + ' ' + moduleName;
+@@ -743,7 +743,7 @@ window.L.Map.WOPI = window.L.Handler.extend({
+ 
+ 		// For all other messages, warn if trying to interact before we are completely loaded
+ 		if (!this._appLoaded) {
+-			window.app.console.error('Collabora Online not loaded yet. Listen for App_LoadingStatus (Document_Loaded) event before using PostMessage API. Ignoring post message \'' + msg.MessageId + '\'.');
++			window.app.console.error('WordPro Office Suite not loaded yet. Listen for App_LoadingStatus (Document_Loaded) event before using PostMessage API. Ignoring post message \'' + msg.MessageId + '\'.');
+ 			return;
+ 		}
+ 
+diff --git a/browser/src/slideshow/PresenterConsole.js b/browser/src/slideshow/PresenterConsole.js
+index 545c09b193f3..8b1e06543f2e 100644
+--- a/browser/src/slideshow/PresenterConsole.js
++++ b/browser/src/slideshow/PresenterConsole.js
+@@ -1150,7 +1150,7 @@ class PresenterConsole {
+ 				break;
+ 			case 'help':
+ 				// TODO. add help.collaboraonline.com
+-				window.open('https://collaboraonline.com', '_blank', 'noopener');
++				window.open('mailto:wordpro.support@gmail.com?subject=WordPro%20Presenter%20Help', '_blank', 'noopener');
+ 				break;
+ 			case 'skip':
+ 				this._onSkipTransitions();
