@@ -1,5 +1,5 @@
 diff --git a/android/app/build.gradle b/android/app/build.gradle
-index 62a692b62e5f..644cb0c8f96a 100644
+index 62a692b62e5f..37f2d9ba4f9c 100644
 --- a/android/app/build.gradle
 +++ b/android/app/build.gradle
 @@ -24,6 +24,12 @@ android {
@@ -15,8 +15,31 @@ index 62a692b62e5f..644cb0c8f96a 100644
          resValue "string", "app_name", "${coAppName}"
          resValue "string", "vendor", "${coVendor}"
          resValue "string", "info_url", "${coInfoURL}"
+@@ -64,6 +70,22 @@ android {
+         disable 'MissingTranslation', 'ExtraTranslation'
+     }
+ 
++    flavorDimensions "distribution"
++    productFlavors {
++        play {
++            dimension "distribution"
++            buildConfigField "String", "DISTRIBUTION_CHANNEL", '"play"'
++            buildConfigField "boolean", "ENABLE_OFFLINE_LICENSE", "false"
++        }
++        web {
++            dimension "distribution"
++            applicationIdSuffix ".web"
++            versionNameSuffix "-web"
++            buildConfigField "String", "DISTRIBUTION_CHANNEL", '"web"'
++            buildConfigField "boolean", "ENABLE_OFFLINE_LICENSE", "true"
++        }
++    }
++
+     buildTypes {
+         debug {
+             resValue "string", "app_name", "${coAppName} Debug"
 diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
-index 5135568f2425..9bdea1da2730 100644
+index 5135568f2425..f7acd22ad6d1 100644
 --- a/android/app/src/main/AndroidManifest.xml
 +++ b/android/app/src/main/AndroidManifest.xml
 @@ -12,8 +12,7 @@
@@ -29,6 +52,19 @@ index 5135568f2425..9bdea1da2730 100644
      <uses-permission android:name="android.permission.INTERNET" />
  
      <application
+@@ -193,6 +192,12 @@
+             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+             android:theme="@style/Theme.AppCompat.Light" />
+ 
++        <activity
++            android:name="com.wordpro.office.account.ProfilePhotoPickerActivity"
++            android:exported="false"
++            android:excludeFromRecents="true"
++            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++
+         <provider
+             android:name="androidx.core.content.FileProvider"
+             android:authorities="${applicationId}.fileprovider"
 diff --git a/android/app/src/main/java/org/libreoffice/androidapp/AboutDialogFragment.java b/android/app/src/main/java/org/libreoffice/androidapp/AboutDialogFragment.java
 index 0932f646bfcc..91e26ede1cf6 100644
 --- a/android/app/src/main/java/org/libreoffice/androidapp/AboutDialogFragment.java
@@ -388,7 +424,7 @@ index 88918f1cc09f..8ea78843deaa 100644
  
  /* vim:set shiftwidth=4 softtabstop=4 expandtab: */
 diff --git a/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java b/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java
-index e23929a7840e..8e80a5fc6716 100644
+index e23929a7840e..0048bbfef5de 100644
 --- a/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java
 +++ b/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java
 @@ -279,6 +279,13 @@ public class LibreOfficeUIActivity extends AppCompatActivity implements Settings
@@ -405,6 +441,15 @@ index e23929a7840e..8e80a5fc6716 100644
  return false;
              }
          });
+@@ -389,6 +396,8 @@ return false;
+ 
+         setupFloatingActionButton();
+ 
++        com.wordpro.office.account.WordProAccountBadge.bind(this);
++
+         recentRecyclerView = findViewById(R.id.list_recent);
+         noRecentItemsTextView = findViewById(R.id.no_recent_items_msg);
+ 
 diff --git a/android/app/src/main/res/drawable/drawer_header.png b/android/app/src/main/res/drawable/drawer_header.png
 index ab98849291d9..3307371fe30c 100644
 Binary files a/android/app/src/main/res/drawable/drawer_header.png and b/android/app/src/main/res/drawable/drawer_header.png differ
@@ -448,6 +493,69 @@ index 0b02204b159f..fa5d30f8d22b 100644
      <TextView
          android:id="@+id/about_version"
          android:layout_width="match_parent"
+diff --git a/android/app/src/main/res/layout/activity_document_browser.xml b/android/app/src/main/res/layout/activity_document_browser.xml
+index 90a57c5aec83..0464234ae717 100644
+--- a/android/app/src/main/res/layout/activity_document_browser.xml
++++ b/android/app/src/main/res/layout/activity_document_browser.xml
+@@ -124,25 +124,47 @@
+                             android:background="@color/wordpro_gold" />
+                     </LinearLayout>
+ 
+-                    <FrameLayout
++                    <LinearLayout
+                         android:id="@+id/wpAccountBadge"
+-                        android:layout_width="56dp"
+-                        android:layout_height="56dp"
++                        android:layout_width="wrap_content"
++                        android:layout_height="wrap_content"
++                        android:minWidth="64dp"
+                         android:layout_gravity="center_vertical"
++                        android:gravity="center_horizontal"
++                        android:orientation="vertical"
++                        android:paddingStart="6dp"
++                        android:paddingEnd="6dp"
++                        android:paddingTop="4dp"
++                        android:paddingBottom="4dp"
++                        android:background="?attr/selectableItemBackgroundBorderless"
+                         android:clickable="true"
+                         android:focusable="true">
++
++                        <TextView
++                            android:id="@+id/wpTierBadgeText"
++                            android:layout_width="wrap_content"
++                            android:layout_height="wrap_content"
++                            android:layout_marginBottom="4dp"
++                            android:includeFontPadding="false"
++                            android:paddingStart="9dp"
++                            android:paddingEnd="9dp"
++                            android:paddingTop="2dp"
++                            android:paddingBottom="2dp"
++                            android:text="Basic"
++                            android:textSize="10sp"
++                            android:textStyle="bold"
++                            android:letterSpacing="0.04"
++                            android:singleLine="true" />
++
+                         <ImageView
++                            android:id="@+id/wpAccountAvatar"
+                             android:layout_width="48dp"
+                             android:layout_height="48dp"
+-                            android:layout_gravity="center"
+-                            android:contentDescription="Akun WordPro"
++                            android:contentDescription="Foto profil dan status akun WordPro"
++                            android:scaleType="fitCenter"
+                             app:srcCompat="@drawable/ic_wordpro_account" />
+-                        <View
+-                            android:layout_width="9dp"
+-                            android:layout_height="9dp"
+-                            android:layout_gravity="top|end"
+-                            android:background="@color/wordpro_gold" />
+-                    </FrameLayout>
++
++                    </LinearLayout>
+ 
+                 </LinearLayout>
+ 
 diff --git a/android/app/src/main/res/menu/navigation_menu.xml b/android/app/src/main/res/menu/navigation_menu.xml
 index 923099925ff6..8760db936b6c 100644
 --- a/android/app/src/main/res/menu/navigation_menu.xml

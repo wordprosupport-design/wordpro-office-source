@@ -9,7 +9,7 @@ Repository ini memuat file sumber berlisensi **Mozilla Public License 2.0 (MPL 2
 ## Isi Repository
 - `modified_files/` — Salinan utuh setiap file terlacak yang dimodifikasi (mengikuti struktur folder upstream).
 - `modifications.patch` — Ringkasan `git diff` untuk seluruh perubahan teks terhadap base commit di atas.
-- `MODIFIED_FILES.txt` — Daftar file yang dimodifikasi (39 file).
+- `MODIFIED_FILES.txt` — Daftar file yang dimodifikasi (40 file).
 - `DELETED_FILES.txt` — Daftar file upstream yang dihapus (1 file).
 - `BASE_COMMIT.txt` — Metadata commit basis.
 

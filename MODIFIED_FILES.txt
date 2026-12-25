@@ -6,6 +6,7 @@ android/app/src/main/java/org/libreoffice/androidapp/ShowHTMLActivity.java
 android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java
 android/app/src/main/res/drawable/drawer_header.png
 android/app/src/main/res/layout/about.xml
+android/app/src/main/res/layout/activity_document_browser.xml
 android/app/src/main/res/menu/navigation_menu.xml
 android/app/src/main/res/values-id/strings.xml
 android/app/src/main/res/values-in/strings.xml

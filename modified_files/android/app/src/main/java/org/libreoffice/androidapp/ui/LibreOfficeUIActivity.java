@@ -396,6 +396,8 @@ return false;
 
         setupFloatingActionButton();
 
+        com.wordpro.office.account.WordProAccountBadge.bind(this);
+
         recentRecyclerView = findViewById(R.id.list_recent);
         noRecentItemsTextView = findViewById(R.id.no_recent_items_msg);
 

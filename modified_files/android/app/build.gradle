@@ -70,6 +70,22 @@ android {
         disable 'MissingTranslation', 'ExtraTranslation'
     }
 
+    flavorDimensions "distribution"
+    productFlavors {
+        play {
+            dimension "distribution"
+            buildConfigField "String", "DISTRIBUTION_CHANNEL", '"play"'
+            buildConfigField "boolean", "ENABLE_OFFLINE_LICENSE", "false"
+        }
+        web {
+            dimension "distribution"
+            applicationIdSuffix ".web"
+            versionNameSuffix "-web"
+            buildConfigField "String", "DISTRIBUTION_CHANNEL", '"web"'
+            buildConfigField "boolean", "ENABLE_OFFLINE_LICENSE", "true"
+        }
+    }
+
     buildTypes {
         debug {
             resValue "string", "app_name", "${coAppName} Debug"
