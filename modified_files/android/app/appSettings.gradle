@@ -1,0 +1,16 @@
+ext {
+    coAppName         = 'WordPro Office Suite'
+    coVendor          = 'WordPro Technologies'
+    coInfoURL         = ''
+    coLauncherIcon    = '@mipmap/ic_launcher'
+    coHasBranding     = 'false'
+    coBrandingDir     = ''
+    coBrandingSuffix  = ''
+    coVersionHash     = '4e4cfd7d37'
+    coAbiSplit        = ['arm64-v8a']
+}
+android.defaultConfig {
+    applicationId 'com.wordpro.office'
+    versionCode 2
+    versionName '1.0.1'
+}

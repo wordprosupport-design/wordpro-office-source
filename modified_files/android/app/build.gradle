@@ -95,7 +95,7 @@ android {
         }
         release {
             optimization {
-                enable false
+                enable true
             }
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
@@ -113,7 +113,7 @@ dependencies {
     implementation 'androidx.core:core:1.17.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
     implementation 'androidx.recyclerview:recyclerview:1.4.0'
-    implementation 'com.google.android.material:material:1.13.0'
+    implementation 'com.google.android.material:material:1.14.0'
 
     implementation 'androidx.preference:preference:1.2.1'
     implementation project(path: ':lib')

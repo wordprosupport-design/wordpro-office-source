@@ -24,8 +24,7 @@
         <!-- SlideShow Activity -->
         <activity
             android:name="org.libreoffice.androidlib.SlideShowActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:screenOrientation="sensorLandscape"/>
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"/>
 
         <!-- Document Browser Activity -->
         <activity
