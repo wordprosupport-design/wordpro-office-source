@@ -2426,7 +2426,7 @@ public class LOActivity extends AppCompatActivity {
                     pdfFile);
 
             Intent printIntent = new Intent(ACTION_WORDPRO_PRINT_PDF);
-            printIntent.setPackage(WORDPRO_PRINT_CENTER_PACKAGE);
+            printIntent.setPackage(getPackageName());
             printIntent.setDataAndType(pdfUri, "application/pdf");
             printIntent.putExtra(Intent.EXTRA_STREAM, pdfUri);
             printIntent.putExtra(Intent.EXTRA_TITLE, safeDocName);
@@ -2442,8 +2442,8 @@ public class LOActivity extends AppCompatActivity {
         }
 
         new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("WordPro Print Center Belum Terpasang")
-                .setMessage("Pasang aplikasi WordPro Print Center untuk cetak lanjutan (USB OTG Epson & pratinjau kertas), atau lanjutkan dengan layanan cetak standar Android.")
+                .setTitle("WordPro Print Center Tidak Tersedia")
+                .setMessage("Print Center internal belum siap dibuka. Anda tetap dapat melanjutkan dengan layanan cetak standar Android.")
                 .setPositiveButton("Cetak via Sistem Android", (dialog, which) ->
                         printWithAndroidSystem(pdfFile, safeDocName))
                 .setNegativeButton("Batal", null)

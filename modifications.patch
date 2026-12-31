@@ -1,5 +1,5 @@
 diff --git a/android/app/build.gradle b/android/app/build.gradle
-index 62a692b62e5f..37f2d9ba4f9c 100644
+index 62a692b62e5f..01e74b32bd3e 100644
 --- a/android/app/build.gradle
 +++ b/android/app/build.gradle
 @@ -24,6 +24,12 @@ android {
@@ -38,11 +38,33 @@ index 62a692b62e5f..37f2d9ba4f9c 100644
      buildTypes {
          debug {
              resValue "string", "app_name", "${coAppName} Debug"
+@@ -73,7 +95,7 @@ android {
+         }
+         release {
+             optimization {
+-                enable false
++                enable true
+             }
+             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+         }
+@@ -91,10 +113,11 @@ dependencies {
+     implementation 'androidx.core:core:1.17.0'
+     implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
+     implementation 'androidx.recyclerview:recyclerview:1.4.0'
+-    implementation 'com.google.android.material:material:1.13.0'
++    implementation 'com.google.android.material:material:1.14.0'
+ 
+     implementation 'androidx.preference:preference:1.2.1'
+     implementation project(path: ':lib')
++    implementation project(path: ':printcenter')
+ 
+     // https://stackoverflow.com/questions/75263047/duplicate-class-in-kotlin-android
+     constraints {
 diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
-index 5135568f2425..f7acd22ad6d1 100644
+index 5135568f2425..8966e1cc1bc7 100644
 --- a/android/app/src/main/AndroidManifest.xml
 +++ b/android/app/src/main/AndroidManifest.xml
-@@ -12,8 +12,7 @@
+@@ -12,12 +12,12 @@
          android:name="android.hardware.camera"
          android:required="false" />
  
@@ -52,6 +74,21 @@ index 5135568f2425..f7acd22ad6d1 100644
      <uses-permission android:name="android.permission.INTERNET" />
  
      <application
+         android:allowBackup="true"
++        android:usesCleartextTraffic="true"
+         android:icon="${appIcon}"
+         android:label="@string/app_name"
+         android:supportsRtl="true"
+@@ -25,8 +25,7 @@
+         <!-- SlideShow Activity -->
+         <activity
+             android:name="org.libreoffice.androidlib.SlideShowActivity"
+-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+-            android:screenOrientation="sensorLandscape"/>
++            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"/>
+ 
+         <!-- Document Browser Activity -->
+         <activity
 @@ -193,6 +192,12 @@
              android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
              android:theme="@style/Theme.AppCompat.Light" />
@@ -65,6 +102,14 @@ index 5135568f2425..f7acd22ad6d1 100644
          <provider
              android:name="androidx.core.content.FileProvider"
              android:authorities="${applicationId}.fileprovider"
+@@ -206,7 +211,6 @@
+ 
+ 
+     <queries>
+-        <package android:name="com.wordpro.printcenter" />
+         <intent>
+             <action android:name="com.wordpro.print.action.PRINT_PDF" />
+             <data android:mimeType="application/pdf" />
 diff --git a/android/app/src/main/java/org/libreoffice/androidapp/AboutDialogFragment.java b/android/app/src/main/java/org/libreoffice/androidapp/AboutDialogFragment.java
 index 0932f646bfcc..91e26ede1cf6 100644
 --- a/android/app/src/main/java/org/libreoffice/androidapp/AboutDialogFragment.java
@@ -424,7 +469,7 @@ index 88918f1cc09f..8ea78843deaa 100644
  
  /* vim:set shiftwidth=4 softtabstop=4 expandtab: */
 diff --git a/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java b/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java
-index e23929a7840e..0048bbfef5de 100644
+index e23929a7840e..541f99c4f721 100644
 --- a/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java
 +++ b/android/app/src/main/java/org/libreoffice/androidapp/ui/LibreOfficeUIActivity.java
 @@ -279,6 +279,13 @@ public class LibreOfficeUIActivity extends AppCompatActivity implements Settings
@@ -450,26 +495,30 @@ index e23929a7840e..0048bbfef5de 100644
          recentRecyclerView = findViewById(R.id.list_recent);
          noRecentItemsTextView = findViewById(R.id.no_recent_items_msg);
  
+@@ -409,6 +418,20 @@ return false;
+             openDocumentButton.setOnClickListener(v -> openDocument());
+         }
+ 
++        View printPdfCard = findViewById(R.id.wpPrintPdfCard);
++        if (printPdfCard != null) {
++            printPdfCard.setOnClickListener(v -> {
++                try {
++                    Intent printIntent = new Intent();
++                    printIntent.setClassName(getPackageName(), "com.wordpro.printcenter.PrintCenterActivity");
++                    startActivity(printIntent);
++                } catch (Exception e) {
++                    Log.e("WordPro", "Gagal membuka WordPro Print Center", e);
++                    android.widget.Toast.makeText(this, "Gagal membuka WordPro Print Center.", android.widget.Toast.LENGTH_SHORT).show();
++                }
++            });
++        }
++
+         // allow context menu for the various files - for Open and Share
+         registerForContextMenu(recentRecyclerView);
+ 
 diff --git a/android/app/src/main/res/drawable/drawer_header.png b/android/app/src/main/res/drawable/drawer_header.png
 index ab98849291d9..3307371fe30c 100644
 Binary files a/android/app/src/main/res/drawable/drawer_header.png and b/android/app/src/main/res/drawable/drawer_header.png differ
-diff --git a/android/app/src/main/res/drawable/ic_launcher_foreground.xml b/android/app/src/main/res/drawable/ic_launcher_foreground.xml
-deleted file mode 100644
-index cd7069801098..000000000000
---- a/android/app/src/main/res/drawable/ic_launcher_foreground.xml
-+++ /dev/null
-@@ -1,11 +0,0 @@
--<vector android:height="108dp" android:viewportHeight="10.31875"
--    android:viewportWidth="10.31875" android:width="108dp" xmlns:android="http://schemas.android.com/apk/res/android">
--    <path android:fillColor="#ffffff"
--        android:pathData="m0.9784,7.6735c-0.0071,-1.6692 -0.0141,-3.3384 -0.0212,-5.0075 0.1002,-0.2105 0.2128,-0.0048 0.322,0.0855 0.8588,0.8094 1.7177,1.6188 2.5765,2.4282 -0.9199,0.867 -1.8398,1.7341 -2.7598,2.6011 -0.0392,-0.0358 -0.0784,-0.0715 -0.1176,-0.1073z" android:strokeWidth="0.23248632"/>
--    <path android:fillAlpha="1" android:fillColor="#5C2983"
--        android:pathData="m3.7333,5.0642c0.2133,0.1049 0.0175,0.2099 -0.0889,0.3148 -0.8495,0.8006 -1.6989,1.6012 -2.5484,2.4018 0.7574,0.7578 1.5149,1.5156 2.2723,2.2734 1.6283,-1.6283 3.2565,-3.2565 4.8848,-4.8848 -1.6348,-1.6353 -3.2696,-3.2706 -4.9045,-4.906 -0.7596,0.7624 -1.5296,1.5245 -2.2827,2.2871 0.8891,0.8379 1.7782,1.6758 2.6673,2.5137z" android:strokeWidth="0.23248632"/>
--    <path android:fillColor="#c8c8c8"
--        android:pathData="m0.9573,2.666c0.889,0.8379 1.7781,1.6758 2.6671,2.5137 -0.882,0.8313 -1.764,1.6625 -2.6459,2.4938 -0.0071,-1.6692 -0.0141,-3.3384 -0.0212,-5.0075z" android:strokeWidth="0.23248632"/>
--    <path android:fillAlpha="1" android:fillColor="#2D0B47"
--        android:pathData="m1.285,7.6029c0.9196,-0.1812 1.8393,-0.3624 2.7589,-0.5435 -0.2894,-0.4129 -0.5789,-0.8258 -0.8683,-1.2388 -0.6302,0.5941 -1.2604,1.1882 -1.8906,1.7823z" android:strokeWidth="0.23248632"/>
--</vector>
 diff --git a/android/app/src/main/res/layout/about.xml b/android/app/src/main/res/layout/about.xml
 index 0b02204b159f..fa5d30f8d22b 100644
 --- a/android/app/src/main/res/layout/about.xml
@@ -494,7 +543,7 @@ index 0b02204b159f..fa5d30f8d22b 100644
          android:id="@+id/about_version"
          android:layout_width="match_parent"
 diff --git a/android/app/src/main/res/layout/activity_document_browser.xml b/android/app/src/main/res/layout/activity_document_browser.xml
-index 90a57c5aec83..0464234ae717 100644
+index 90a57c5aec83..434119443bb4 100644
 --- a/android/app/src/main/res/layout/activity_document_browser.xml
 +++ b/android/app/src/main/res/layout/activity_document_browser.xml
 @@ -124,25 +124,47 @@
@@ -556,6 +605,84 @@ index 90a57c5aec83..0464234ae717 100644
  
                  </LinearLayout>
  
+@@ -356,6 +378,77 @@
+ 
+                 </LinearLayout>
+ 
++                <!-- WordPro Print Center Shortcut -->
++                <LinearLayout
++                    android:id="@+id/wpPrintPdfCard"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:layout_marginTop="12dp"
++                    android:layout_marginStart="6dp"
++                    android:layout_marginEnd="6dp"
++                    android:background="@drawable/wordpro_dashboard_card"
++                    android:clickable="true"
++                    android:focusable="true"
++                    android:foreground="?attr/selectableItemBackground"
++                    android:gravity="center_vertical"
++                    android:orientation="horizontal"
++                    android:paddingStart="16dp"
++                    android:paddingEnd="16dp"
++                    android:paddingTop="12dp"
++                    android:paddingBottom="12dp">
++
++                    <FrameLayout
++                        android:layout_width="44dp"
++                        android:layout_height="44dp"
++                        android:background="@drawable/wordpro_icon_excel_bg"
++                        android:padding="10dp">
++                        <ImageView
++                            android:layout_width="match_parent"
++                            android:layout_height="match_parent"
++                            android:contentDescription="@string/wp_print_pdf"
++                            android:scaleType="fitCenter"
++                            app:srcCompat="@drawable/ic_wordpro_print" />
++                    </FrameLayout>
++
++                    <LinearLayout
++                        android:layout_width="0dp"
++                        android:layout_height="wrap_content"
++                        android:layout_marginStart="14dp"
++                        android:layout_marginEnd="12dp"
++                        android:layout_weight="1"
++                        android:orientation="vertical">
++
++                        <TextView
++                            android:layout_width="wrap_content"
++                            android:layout_height="wrap_content"
++                            android:text="@string/wp_print_pdf"
++                            android:textColor="@color/wordpro_text_primary"
++                            android:textSize="14sp"
++                            android:textStyle="bold" />
++
++                        <TextView
++                            android:layout_width="wrap_content"
++                            android:layout_height="wrap_content"
++                            android:layout_marginTop="2dp"
++                            android:text="@string/wp_print_pdf_desc"
++                            android:textColor="@color/wordpro_text_secondary"
++                            android:textSize="11sp" />
++                    </LinearLayout>
++
++                    <TextView
++                        android:layout_width="wrap_content"
++                        android:layout_height="wrap_content"
++                        android:background="@drawable/wordpro_icon_excel_bg"
++                        android:paddingStart="12dp"
++                        android:paddingEnd="12dp"
++                        android:paddingTop="6dp"
++                        android:paddingBottom="6dp"
++                        android:text="@string/wp_print_open"
++                        android:textColor="#176B45"
++                        android:textSize="12sp"
++                        android:textStyle="bold" />
++                </LinearLayout>
++
+                 <!-- Recent Documents Header -->
+                 <LinearLayout
+                     android:layout_width="match_parent"
 diff --git a/android/app/src/main/res/menu/navigation_menu.xml b/android/app/src/main/res/menu/navigation_menu.xml
 index 923099925ff6..8760db936b6c 100644
 --- a/android/app/src/main/res/menu/navigation_menu.xml
@@ -569,10 +696,25 @@ index 923099925ff6..8760db936b6c 100644
 +          android:title="@string/action_about"/>
  </menu>
 diff --git a/android/app/src/main/res/values-id/strings.xml b/android/app/src/main/res/values-id/strings.xml
-index 5989e3b92837..ddfb263a5515 100644
+index 5989e3b92837..d5e6bccf57f3 100644
 --- a/android/app/src/main/res/values-id/strings.xml
 +++ b/android/app/src/main/res/values-id/strings.xml
-@@ -160,4 +160,15 @@
+@@ -134,11 +134,11 @@
+     <string name="wp_tagline">Ruang kerja produktivitas Anda</string>
+     <string name="wp_create_title">Buat dokumen baru</string>
+     <string name="wp_create_subtitle">Pilih aplikasi untuk memulai</string>
+-    <string name="wp_word">Word</string>
++    <string name="wp_word">Dokumen</string>
+     <string name="wp_word_desc">Dokumen dan penulisan</string>
+-    <string name="wp_excel">Excel</string>
++    <string name="wp_excel">Lembar Kerja</string>
+     <string name="wp_excel_desc">Lembar kerja dan data</string>
+-    <string name="wp_powerpoint">PowerPoint</string>
++    <string name="wp_powerpoint">Presentasi</string>
+     <string name="wp_powerpoint_desc">Presentasi dan slide</string>
+     <string name="wp_recent">Dokumen terbaru</string>
+     <string name="wp_see_all">Lihat semua</string>
+@@ -160,4 +160,18 @@
      <string name="wp_ppt_desc">Presentasi dan slide</string>
      <string name="wp_recent_subtitle">Ruang kerja Anda untuk produktivitas</string>
      <string name="wp_open_document">Buka Dokumen dari Perangkat / Google Drive</string>
@@ -587,12 +729,30 @@ index 5989e3b92837..ddfb263a5515 100644
 +    <string name="pref_notice_summary">Apache License v2.0 &amp; pemberitahuan pihak ketiga</string>
 +    <string name="about_eula">EULA</string>
 +    <string name="about_contact_info">Pengembang: WordPro Technologies\nDukungan: wordpro.support@gmail.com\n\nBerbasis perangkat lunak sumber terbuka Collabora Office dan LibreOffice.</string>
++    <string name="wp_print_pdf">Cetak PDF (Print Center)</string>
++    <string name="wp_print_pdf_desc">Cetak file PDF langsung lewat printer USB OTG atau Wi-Fi</string>
++    <string name="wp_print_open">Buka</string>
  </resources>
 diff --git a/android/app/src/main/res/values-in/strings.xml b/android/app/src/main/res/values-in/strings.xml
-index 5989e3b92837..ddfb263a5515 100644
+index 5989e3b92837..d5e6bccf57f3 100644
 --- a/android/app/src/main/res/values-in/strings.xml
 +++ b/android/app/src/main/res/values-in/strings.xml
-@@ -160,4 +160,15 @@
+@@ -134,11 +134,11 @@
+     <string name="wp_tagline">Ruang kerja produktivitas Anda</string>
+     <string name="wp_create_title">Buat dokumen baru</string>
+     <string name="wp_create_subtitle">Pilih aplikasi untuk memulai</string>
+-    <string name="wp_word">Word</string>
++    <string name="wp_word">Dokumen</string>
+     <string name="wp_word_desc">Dokumen dan penulisan</string>
+-    <string name="wp_excel">Excel</string>
++    <string name="wp_excel">Lembar Kerja</string>
+     <string name="wp_excel_desc">Lembar kerja dan data</string>
+-    <string name="wp_powerpoint">PowerPoint</string>
++    <string name="wp_powerpoint">Presentasi</string>
+     <string name="wp_powerpoint_desc">Presentasi dan slide</string>
+     <string name="wp_recent">Dokumen terbaru</string>
+     <string name="wp_see_all">Lihat semua</string>
+@@ -160,4 +160,18 @@
      <string name="wp_ppt_desc">Presentasi dan slide</string>
      <string name="wp_recent_subtitle">Ruang kerja Anda untuk produktivitas</string>
      <string name="wp_open_document">Buka Dokumen dari Perangkat / Google Drive</string>
@@ -607,6 +767,9 @@ index 5989e3b92837..ddfb263a5515 100644
 +    <string name="pref_notice_summary">Apache License v2.0 &amp; pemberitahuan pihak ketiga</string>
 +    <string name="about_eula">EULA</string>
 +    <string name="about_contact_info">Pengembang: WordPro Technologies\nDukungan: wordpro.support@gmail.com\n\nBerbasis perangkat lunak sumber terbuka Collabora Office dan LibreOffice.</string>
++    <string name="wp_print_pdf">Cetak PDF (Print Center)</string>
++    <string name="wp_print_pdf_desc">Cetak file PDF langsung lewat printer USB OTG atau Wi-Fi</string>
++    <string name="wp_print_open">Buka</string>
  </resources>
 diff --git a/android/app/src/main/res/values-tr/strings.xml b/android/app/src/main/res/values-tr/strings.xml
 index 5dc199574205..7d7d995f1708 100644
@@ -635,10 +798,25 @@ index caf5b119129f..93e2bee647b8 100644
  </resources>
  
 diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
-index 34699de465bc..156f6f2a687e 100644
+index 34699de465bc..d1b22ecdd292 100644
 --- a/android/app/src/main/res/values/strings.xml
 +++ b/android/app/src/main/res/values/strings.xml
-@@ -158,4 +158,15 @@
+@@ -135,11 +135,11 @@
+     <string name="wp_tagline">Your workspace for productivity</string>
+     <string name="wp_create_title">Create a new document</string>
+     <string name="wp_create_subtitle">Choose an application to get started</string>
+-    <string name="wp_word">Word</string>
++    <string name="wp_word">Document</string>
+     <string name="wp_word_desc">Documents and writing</string>
+-    <string name="wp_excel">Excel</string>
++    <string name="wp_excel">Spreadsheet</string>
+     <string name="wp_excel_desc">Spreadsheets and data</string>
+-    <string name="wp_powerpoint">PowerPoint</string>
++    <string name="wp_powerpoint">Presentation</string>
+     <string name="wp_powerpoint_desc">Presentations and slides</string>
+     <string name="wp_recent">Recent documents</string>
+     <string name="wp_see_all">See all</string>
+@@ -158,4 +158,18 @@
      <string name="language_indonesian">Bahasa Indonesia</string>
      <string name="language_english">English</string>
      <string name="wp_open_document">Open Document from Device / Google Drive</string>
@@ -653,6 +831,9 @@ index 34699de465bc..156f6f2a687e 100644
 +    <string name="pref_notice_summary">Apache License v2.0 &amp; third-party notices</string>
 +    <string name="about_eula">EULA</string>
 +    <string name="about_contact_info">Developer: WordPro Technologies\nSupport: wordpro.support@gmail.com\n\nBased on Collabora Office and LibreOffice open-source software.</string>
++    <string name="wp_print_pdf">Print PDF (Print Center)</string>
++    <string name="wp_print_pdf_desc">Print PDF files directly via USB OTG or Wi-Fi printer</string>
++    <string name="wp_print_open">Open</string>
  </resources>
 diff --git a/android/app/src/main/res/xml/libreoffice_preferences.xml b/android/app/src/main/res/xml/libreoffice_preferences.xml
 index 086918b1dda7..2f74ac1a9477 100644
@@ -708,7 +889,7 @@ index 086918b1dda7..2f74ac1a9477 100644
 +
  </PreferenceScreen>
 diff --git a/android/lib/build.gradle b/android/lib/build.gradle
-index e3edb750abf7..54d3d36803fe 100644
+index e3edb750abf7..cfab9bf0dc72 100644
 --- a/android/lib/build.gradle
 +++ b/android/lib/build.gradle
 @@ -22,6 +22,12 @@ android {
@@ -724,6 +905,15 @@ index e3edb750abf7..54d3d36803fe 100644
          versionCode 1
          versionName "1.0"
  
+@@ -86,7 +92,7 @@ dependencies {
+     implementation fileTree(dir: 'libs', include: ['*.jar'])
+ 
+     implementation 'androidx.appcompat:appcompat:1.7.1'
+-    implementation 'com.google.android.material:material:1.13.0'
++    implementation 'com.google.android.material:material:1.14.0'
+     implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
+ 
+     implementation 'r8:keepanno-annotations:9.3.16' // should match the compiler version from `cat android/build/app/outputs/mapping/release/mapping.txt | grep compiler_version`
 @@ -327,3 +333,25 @@ afterEvaluate {
          dependsOn copyDocTemplates
      }
@@ -830,7 +1020,7 @@ index a4bb6f8d740b..5d7b7733df70 100644
       * Run the work on the main thread once no document with this URI is closing any more, or
       * when the timeout passes, whichever comes first.
 diff --git a/android/lib/src/main/java/org/libreoffice/androidlib/LOActivity.java b/android/lib/src/main/java/org/libreoffice/androidlib/LOActivity.java
-index 654a62067c75..30bfebfe575f 100644
+index 654a62067c75..2abe00f26650 100644
 --- a/android/lib/src/main/java/org/libreoffice/androidlib/LOActivity.java
 +++ b/android/lib/src/main/java/org/libreoffice/androidlib/LOActivity.java
 @@ -108,6 +108,7 @@ public class LOActivity extends AppCompatActivity {
@@ -955,6 +1145,33 @@ index 654a62067c75..30bfebfe575f 100644
  
          if (!exported || !pdfFile.isFile() || pdfFile.length() == 0) {
              Toast.makeText(this, "Gagal membuat PDF untuk dicetak.",
+@@ -2399,7 +2426,7 @@ public class LOActivity extends AppCompatActivity {
+                     pdfFile);
+ 
+             Intent printIntent = new Intent(ACTION_WORDPRO_PRINT_PDF);
+-            printIntent.setPackage(WORDPRO_PRINT_CENTER_PACKAGE);
++            printIntent.setPackage(getPackageName());
+             printIntent.setDataAndType(pdfUri, "application/pdf");
+             printIntent.putExtra(Intent.EXTRA_STREAM, pdfUri);
+             printIntent.putExtra(Intent.EXTRA_TITLE, safeDocName);
+@@ -2415,8 +2442,8 @@ public class LOActivity extends AppCompatActivity {
+         }
+ 
+         new androidx.appcompat.app.AlertDialog.Builder(this)
+-                .setTitle("WordPro Print Center Belum Terpasang")
+-                .setMessage("Pasang aplikasi WordPro Print Center untuk cetak lanjutan (USB OTG Epson & pratinjau kertas), atau lanjutkan dengan layanan cetak standar Android.")
++                .setTitle("WordPro Print Center Tidak Tersedia")
++                .setMessage("Print Center internal belum siap dibuka. Anda tetap dapat melanjutkan dengan layanan cetak standar Android.")
+                 .setPositiveButton("Cetak via Sistem Android", (dialog, which) ->
+                         printWithAndroidSystem(pdfFile, safeDocName))
+                 .setNegativeButton("Batal", null)
+diff --git a/android/settings.gradle b/android/settings.gradle
+index 3cbe2493511d..8abc1b81e618 100644
+--- a/android/settings.gradle
++++ b/android/settings.gradle
+@@ -1 +1 @@
+-include ':app', ':lib'
++include ':app', ':lib', ':printcenter'
 diff --git a/browser/css/backstage.css b/browser/css/backstage.css
 index 3bd420204597..bd50bf165b8d 100644
 --- a/browser/css/backstage.css

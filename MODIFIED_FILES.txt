@@ -17,6 +17,7 @@ android/app/src/main/res/xml/libreoffice_preferences.xml
 android/lib/build.gradle
 android/lib/src/main/java/org/libreoffice/androidlib/DocumentCloseService.java
 android/lib/src/main/java/org/libreoffice/androidlib/LOActivity.java
+android/settings.gradle
 browser/css/backstage.css
 browser/html/cool.html.m4
 browser/src/app/Socket.ts

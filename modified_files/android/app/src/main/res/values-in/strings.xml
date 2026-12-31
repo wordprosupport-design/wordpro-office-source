@@ -134,11 +134,11 @@
     <string name="wp_tagline">Ruang kerja produktivitas Anda</string>
     <string name="wp_create_title">Buat dokumen baru</string>
     <string name="wp_create_subtitle">Pilih aplikasi untuk memulai</string>
-    <string name="wp_word">Word</string>
+    <string name="wp_word">Dokumen</string>
     <string name="wp_word_desc">Dokumen dan penulisan</string>
-    <string name="wp_excel">Excel</string>
+    <string name="wp_excel">Lembar Kerja</string>
     <string name="wp_excel_desc">Lembar kerja dan data</string>
-    <string name="wp_powerpoint">PowerPoint</string>
+    <string name="wp_powerpoint">Presentasi</string>
     <string name="wp_powerpoint_desc">Presentasi dan slide</string>
     <string name="wp_recent">Dokumen terbaru</string>
     <string name="wp_see_all">Lihat semua</string>
@@ -171,4 +171,7 @@
     <string name="pref_notice_summary">Apache License v2.0 &amp; pemberitahuan pihak ketiga</string>
     <string name="about_eula">EULA</string>
     <string name="about_contact_info">Pengembang: WordPro Technologies\nDukungan: wordpro.support@gmail.com\n\nBerbasis perangkat lunak sumber terbuka Collabora Office dan LibreOffice.</string>
+    <string name="wp_print_pdf">Cetak PDF (Print Center)</string>
+    <string name="wp_print_pdf_desc">Cetak file PDF langsung lewat printer USB OTG atau Wi-Fi</string>
+    <string name="wp_print_open">Buka</string>
 </resources>

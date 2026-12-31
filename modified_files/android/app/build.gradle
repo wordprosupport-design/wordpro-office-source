@@ -117,6 +117,7 @@ dependencies {
 
     implementation 'androidx.preference:preference:1.2.1'
     implementation project(path: ':lib')
+    implementation project(path: ':printcenter')
 
     // https://stackoverflow.com/questions/75263047/duplicate-class-in-kotlin-android
     constraints {

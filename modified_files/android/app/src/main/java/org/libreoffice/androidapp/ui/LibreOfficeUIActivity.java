@@ -418,6 +418,20 @@ return false;
             openDocumentButton.setOnClickListener(v -> openDocument());
         }
 
+        View printPdfCard = findViewById(R.id.wpPrintPdfCard);
+        if (printPdfCard != null) {
+            printPdfCard.setOnClickListener(v -> {
+                try {
+                    Intent printIntent = new Intent();
+                    printIntent.setClassName(getPackageName(), "com.wordpro.printcenter.PrintCenterActivity");
+                    startActivity(printIntent);
+                } catch (Exception e) {
+                    Log.e("WordPro", "Gagal membuka WordPro Print Center", e);
+                    android.widget.Toast.makeText(this, "Gagal membuka WordPro Print Center.", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
         // allow context menu for the various files - for Open and Share
         registerForContextMenu(recentRecyclerView);
 

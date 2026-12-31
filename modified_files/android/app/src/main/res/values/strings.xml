@@ -135,11 +135,11 @@
     <string name="wp_tagline">Your workspace for productivity</string>
     <string name="wp_create_title">Create a new document</string>
     <string name="wp_create_subtitle">Choose an application to get started</string>
-    <string name="wp_word">Word</string>
+    <string name="wp_word">Document</string>
     <string name="wp_word_desc">Documents and writing</string>
-    <string name="wp_excel">Excel</string>
+    <string name="wp_excel">Spreadsheet</string>
     <string name="wp_excel_desc">Spreadsheets and data</string>
-    <string name="wp_powerpoint">PowerPoint</string>
+    <string name="wp_powerpoint">Presentation</string>
     <string name="wp_powerpoint_desc">Presentations and slides</string>
     <string name="wp_recent">Recent documents</string>
     <string name="wp_see_all">See all</string>
@@ -169,4 +169,7 @@
     <string name="pref_notice_summary">Apache License v2.0 &amp; third-party notices</string>
     <string name="about_eula">EULA</string>
     <string name="about_contact_info">Developer: WordPro Technologies\nSupport: wordpro.support@gmail.com\n\nBased on Collabora Office and LibreOffice open-source software.</string>
+    <string name="wp_print_pdf">Print PDF (Print Center)</string>
+    <string name="wp_print_pdf_desc">Print PDF files directly via USB OTG or Wi-Fi printer</string>
+    <string name="wp_print_open">Open</string>
 </resources>
